@@ -140,16 +140,67 @@ export function formatAltText(stats) {
   );
 }
 
+const STATS_IMAGE_SRC = 'assets/stats-light.svg';
+const IMG_TAG_RE = /<img(?=\s|\/?>)(?:"[^"]*"|'[^']*'|[^>"'])*>/gi;
+const ATTR_RE =
+  /\s*([a-zA-Z_:][\w:.-]*)(?:(\s*=\s*")([^"]*)"|(?:\s*=\s*(?:'([^']*)'|([^\s"'=<>`]+))))?/g;
+
+function parseImgAttributes(tag, tagStart) {
+  const openLen = 4;
+  const closeMatch = tag.match(/\s*\/?>$/);
+  const body = tag.slice(openLen, tag.length - closeMatch[0].length);
+  const bodyOffset = tagStart + openLen;
+
+  const srcs = [];
+  const alts = [];
+  for (const match of body.matchAll(ATTR_RE)) {
+    const name = match[1].toLowerCase();
+    if (name === 'src') {
+      srcs.push(match[3] ?? match[4] ?? match[5] ?? '');
+    } else if (name === 'alt') {
+      if (match[2] !== undefined) {
+        const valueEnd = bodyOffset + match.index + match[0].length - 1;
+        const valueStart = valueEnd - match[3].length;
+        alts.push({ valueStart, valueEnd });
+      } else {
+        alts.push({ valueStart: null, valueEnd: null });
+      }
+    }
+  }
+  return { srcs, alts };
+}
+
 export function updateReadmeAlt(readme, stats) {
-  const altAttrRe = /(\balt=")[^"]*(")/g;
-  const matches = [...readme.matchAll(altAttrRe)];
-  if (matches.length !== 1) {
+  const statsAlts = [];
+  let statsImgCount = 0;
+
+  for (const match of readme.matchAll(IMG_TAG_RE)) {
+    const { srcs, alts } = parseImgAttributes(match[0], match.index);
+    if (srcs.length === 1 && srcs[0] === STATS_IMAGE_SRC) {
+      statsImgCount += 1;
+      statsAlts.push(...alts);
+    }
+  }
+
+  if (statsImgCount !== 1) {
     throw new Error(
-      `Expected exactly 1 alt attribute in README.md, found ${matches.length}`,
+      `Expected exactly 1 img tag with src="${STATS_IMAGE_SRC}" in README.md, ` +
+        `found ${statsImgCount}`,
     );
   }
+  if (statsAlts.length !== 1) {
+    throw new Error(
+      `Expected exactly 1 double-quoted alt attribute on stats img tag in README.md, ` +
+        `found ${statsAlts.length}`,
+    );
+  }
+  const [{ valueStart, valueEnd }] = statsAlts;
+  if (valueStart === null) {
+    throw new Error('Expected a double-quoted alt attribute on stats img tag in README.md');
+  }
+
   const escaped = escapeXml(formatAltText(stats));
-  return readme.replace(altAttrRe, (_, prefix, suffix) => `${prefix}${escaped}${suffix}`);
+  return `${readme.slice(0, valueStart)}${escaped}${readme.slice(valueEnd)}`;
 }
 
 export function renderSvg(stats, themeName) {
@@ -285,14 +336,16 @@ export function generateAll(rootDir = resolve(dirname(fileURLToPath(import.meta.
   const statsPath = resolve(rootDir, 'stats.json');
   const assetsDir = resolve(rootDir, 'assets');
   const readmePath = resolve(rootDir, 'README.md');
+
   const stats = JSON.parse(readFileSync(statsPath, 'utf8'));
+  const readme = readFileSync(readmePath, 'utf8');
+  const lightSvg = renderSvg(stats, 'light');
+  const darkSvg = renderSvg(stats, 'dark');
+  const updatedReadme = updateReadmeAlt(readme, stats);
 
   mkdirSync(assetsDir, { recursive: true });
-  writeFileSync(resolve(assetsDir, 'stats-light.svg'), renderSvg(stats, 'light'), 'utf8');
-  writeFileSync(resolve(assetsDir, 'stats-dark.svg'), renderSvg(stats, 'dark'), 'utf8');
-
-  const readme = readFileSync(readmePath, 'utf8');
-  const updatedReadme = updateReadmeAlt(readme, stats);
+  writeFileSync(resolve(assetsDir, 'stats-light.svg'), lightSvg, 'utf8');
+  writeFileSync(resolve(assetsDir, 'stats-dark.svg'), darkSvg, 'utf8');
   if (updatedReadme !== readme) {
     writeFileSync(readmePath, updatedReadme, 'utf8');
   }

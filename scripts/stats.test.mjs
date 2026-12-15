@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +8,7 @@ import {
   THEMES,
   buildCalendarGrid,
   formatAltText,
+  generateAll,
   getLevel,
   renderSvg,
   updateReadmeAlt,
@@ -138,8 +140,79 @@ test('updateReadmeAlt rewrites the alt attribute, escapes HTML, and rejects bad 
   assert.throws(() => updateReadmeAlt('<img src="a.svg" />', FIXED_STATS), /found 0/);
   assert.throws(
     () => updateReadmeAlt('<img alt="a" /><img alt="b" />', FIXED_STATS),
+    /found 0/,
+  );
+  assert.throws(
+    () =>
+      updateReadmeAlt(
+        '<img src="assets/stats-light.svg" alt="a" /><img src="assets/stats-light.svg" alt="b" />',
+        FIXED_STATS,
+      ),
     /found 2/,
   );
+  assert.throws(
+    () => updateReadmeAlt('<img src="assets/stats-light.svg" />', FIXED_STATS),
+    /found 0/,
+  );
+  assert.throws(
+    () => updateReadmeAlt('<img src="assets/stats-light.svg" alt=\'stale\' />', FIXED_STATS),
+    /double-quoted/,
+  );
+  assert.throws(
+    () =>
+      updateReadmeAlt(
+        '<img src="assets/stats-light.svg" alt="first" alt="second" />',
+        FIXED_STATS,
+      ),
+    /found 2/,
+  );
+});
+
+test('updateReadmeAlt leaves unrelated images untouched and accepts HTML attribute forms', () => {
+  const expectedAlt = formatAltText(FIXED_STATS);
+  const withOtherImages =
+    '<img alt="badge" src="badge.svg" />\n' +
+    '<img src="no-alt.svg" />\n' +
+    '<img src="assets/stats-light.svg" alt="stale" />\n';
+
+  assert.equal(
+    updateReadmeAlt(withOtherImages, FIXED_STATS),
+    '<img alt="badge" src="badge.svg" />\n' +
+      '<img src="no-alt.svg" />\n' +
+      `<img src="assets/stats-light.svg" alt="${expectedAlt}" />\n`,
+  );
+
+  const spacedAndSrcFirst = '<img src = "assets/stats-light.svg" alt = "stale" />';
+  assert.equal(
+    updateReadmeAlt(spacedAndSrcFirst, FIXED_STATS),
+    `<img src = "assets/stats-light.svg" alt = "${expectedAlt}" />`,
+  );
+
+  const spacedAndAltFirst = '<img alt = "stale" src = "assets/stats-light.svg" />';
+  assert.equal(
+    updateReadmeAlt(spacedAndAltFirst, FIXED_STATS),
+    `<img alt = "${expectedAlt}" src = "assets/stats-light.svg" />`,
+  );
+});
+
+test('generateAll throws without modifying existing SVGs when README has no stats image', () => {
+  const tempDir = mkdtempSync(resolve(tmpdir(), 'stats-test-'));
+  try {
+    const assetsDir = resolve(tempDir, 'assets');
+    mkdirSync(assetsDir, { recursive: true });
+    const lightPath = resolve(assetsDir, 'stats-light.svg');
+    const darkPath = resolve(assetsDir, 'stats-dark.svg');
+    writeFileSync(lightPath, '<svg>existing-light</svg>', 'utf8');
+    writeFileSync(darkPath, '<svg>existing-dark</svg>', 'utf8');
+    writeFileSync(resolve(tempDir, 'stats.json'), JSON.stringify(FIXED_STATS), 'utf8');
+    writeFileSync(resolve(tempDir, 'README.md'), '<img alt="other" src="other.svg" />\n', 'utf8');
+
+    assert.throws(() => generateAll(tempDir), /found 0/);
+    assert.equal(readFileSync(lightPath, 'utf8'), '<svg>existing-light</svg>');
+    assert.equal(readFileSync(darkPath, 'utf8'), '<svg>existing-dark</svg>');
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
 });
 
 test('live stats.json satisfies snapshot invariants and matches generated outputs', () => {
