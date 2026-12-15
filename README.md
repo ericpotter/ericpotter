@@ -1,8 +1,7 @@
 # Tsung-Yueh (Eric) Lai
 
-AI and software engineer (Taipei to Boston), M.S. in Computer Science student at Northeastern University, and Software Engineer Co-op at Waterside Group working on a multi-tenant AI chatbot platform, the Fireside rebuild (Swift, Kotlin, Next.js), and Longfellow Design Build.
-
-Co-founder & CEO at Edify Entertainment ("A game studio that edits this world: we take pieces of the real one and shape them into something we love."); previously AI Engineer at Hyson Technology Inc.
+AI and software engineer, Taipei to Boston, M.S. in Computer Science student at Northeastern University.\
+Software Engineer Co-op at Waterside Group, and Co-founder & CEO of Edify Entertainment, a game studio.
 
 ## Stack
 
