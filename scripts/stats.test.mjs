@@ -3,10 +3,48 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildCalendarGrid, getLevel, renderSvg } from './stats.mjs';
+import {
+  THEMES,
+  buildCalendarGrid,
+  formatAltText,
+  getLevel,
+  renderSvg,
+  updateReadmeAlt,
+} from './stats.mjs';
 
 const ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const stats = JSON.parse(readFileSync(resolve(ROOT_DIR, 'stats.json'), 'utf8'));
+const liveStats = JSON.parse(readFileSync(resolve(ROOT_DIR, 'stats.json'), 'utf8'));
+
+const FIXED_COUNTS = Array.from({ length: 365 }, (_, index) => {
+  if (index === 0) return 0;
+  if (index === 1) return 5;
+  if (index === 2) return 25;
+  if (index === 3) return 50;
+  if (index === 4) return 120;
+  return 1;
+});
+
+const FIXED_STATS = {
+  snapshot: '2026-12-15',
+  label: 'Snapshot, Test 2026',
+  all: {
+    commits: 1234,
+    pullRequests: 56,
+    repos: 12,
+    since: 2020,
+    contributionsLastYear: 560,
+  },
+  work: {
+    commits: 789,
+    pullRequestsMerged: 34,
+    pullRequests: 40,
+    repos: 5,
+  },
+  calendar: {
+    from: '2025-12-16',
+    counts: FIXED_COUNTS,
+  },
+};
 
 test('getLevel maps contribution count boundaries to levels 0..4', () => {
   const cases = [
@@ -25,12 +63,16 @@ test('getLevel maps contribution count boundaries to levels 0..4', () => {
   }
 });
 
-test('buildCalendarGrid starts 2025-12-16 on Tuesday (offset 2) across 53 columns', () => {
-  const grid = buildCalendarGrid(stats.calendar.from, stats.calendar.counts);
+test('buildCalendarGrid maps fixed input to levels, offset 2, and 53 columns', () => {
+  const grid = buildCalendarGrid(FIXED_STATS.calendar.from, FIXED_STATS.calendar.counts);
 
   assert.equal(grid.startOffset, 2);
   assert.equal(grid.totalColumns, 53);
   assert.equal(grid.cells.length, 365);
+  assert.deepEqual(
+    grid.cells.slice(0, 5).map((cell) => cell.level),
+    [0, 1, 2, 3, 4],
+  );
   assert.deepEqual(
     { col: grid.cells[0].col, row: grid.cells[0].row, date: grid.cells[0].date },
     { col: 0, row: 2, date: '2025-12-16' },
@@ -41,34 +83,77 @@ test('buildCalendarGrid starts 2025-12-16 on Tuesday (offset 2) across 53 column
       row: grid.cells[364].row,
       date: grid.cells[364].date,
     },
-    { col: 52, row: 2, date: stats.snapshot },
+    { col: 52, row: 2, date: '2026-12-15' },
   );
 });
 
-test('calendar.counts sums to all.contributionsLastYear', () => {
-  const total = stats.calendar.counts.reduce((sum, count) => sum + count, 0);
-  assert.equal(total, stats.all.contributionsLastYear);
-});
-
-test('renderSvg is deterministic and includes title and all stats.json values', () => {
+test('renderSvg is deterministic and renders fixed input numbers and levels', () => {
   for (const theme of ['light', 'dark']) {
-    const first = renderSvg(stats, theme);
-    const second = renderSvg(stats, theme);
+    const first = renderSvg(FIXED_STATS, theme);
+    const second = renderSvg(FIXED_STATS, theme);
     assert.equal(first, second);
-    assert.match(first, /<title id="card-title">Snapshot, December 2026: 7,521/);
+    assert.match(first, /<title id="card-title">Snapshot, Test 2026: 560/);
     for (const token of [
-      'Snapshot, December 2026',
+      'Snapshot, Test 2026',
       '2025-12-16 to 2026-12-15',
-      '7,521 contributions in the last year',
-      'SINCE 2017',
-      '7,269',
-      '452',
-      '42',
-      '4,809',
-      '291 / 308',
-      '8',
+      '560 contributions in the last year',
+      'SINCE 2020',
+      '1,234',
+      '56',
+      '12',
+      '789',
+      '34 / 40',
+      '5',
+      ...THEMES[theme].levels.map((color) => `fill="${color}"`),
     ]) {
       assert.ok(first.includes(token), `${theme} SVG missing "${token}"`);
     }
   }
+});
+
+test('formatAltText builds expected summary for fixed input', () => {
+  assert.equal(
+    formatAltText(FIXED_STATS),
+    'Snapshot, Test 2026: 560 contributions in the last year; ' +
+      '1,234 commits, 56 pull requests, and 12 repos since 2020; ' +
+      '789 work commits, 34 merged of 40 pull requests across 5 repos.',
+  );
+});
+
+test('updateReadmeAlt rewrites the alt attribute, escapes HTML, and rejects bad counts', () => {
+  const sampleReadme =
+    '<picture>\n  <img\n    alt="stale"\n    src="assets/stats-light.svg"\n  />\n</picture>\n';
+  const specialStats = { ...FIXED_STATS, label: `A & B <"test"> '26` };
+  const updated = updateReadmeAlt(sampleReadme, specialStats);
+
+  assert.equal(
+    updated,
+    '<picture>\n  <img\n' +
+      '    alt="A &amp; B &lt;&quot;test&quot;&gt; &apos;26: ' +
+      '560 contributions in the last year; ' +
+      '1,234 commits, 56 pull requests, and 12 repos since 2020; ' +
+      '789 work commits, 34 merged of 40 pull requests across 5 repos."\n' +
+      '    src="assets/stats-light.svg"\n  />\n</picture>\n',
+  );
+  assert.throws(() => updateReadmeAlt('<img src="a.svg" />', FIXED_STATS), /found 0/);
+  assert.throws(
+    () => updateReadmeAlt('<img alt="a" /><img alt="b" />', FIXED_STATS),
+    /found 2/,
+  );
+});
+
+test('live stats.json satisfies snapshot invariants and matches generated outputs', () => {
+  const total = liveStats.calendar.counts.reduce((sum, count) => sum + count, 0);
+  assert.equal(total, liveStats.all.contributionsLastYear);
+
+  const grid = buildCalendarGrid(liveStats.calendar.from, liveStats.calendar.counts);
+  assert.equal(grid.toDate, liveStats.snapshot);
+
+  for (const theme of ['light', 'dark']) {
+    const svgPath = resolve(ROOT_DIR, 'assets', `stats-${theme}.svg`);
+    assert.equal(readFileSync(svgPath, 'utf8'), renderSvg(liveStats, theme));
+  }
+
+  const readme = readFileSync(resolve(ROOT_DIR, 'README.md'), 'utf8');
+  assert.equal(updateReadmeAlt(readme, liveStats), readme);
 });

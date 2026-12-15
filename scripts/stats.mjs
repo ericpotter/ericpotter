@@ -127,6 +127,31 @@ function formatNumber(value) {
   return Number(value).toLocaleString('en-US');
 }
 
+export function formatAltText(stats) {
+  return (
+    `${stats.label}: ${formatNumber(stats.all.contributionsLastYear)} ` +
+    `contributions in the last year; ${formatNumber(stats.all.commits)} commits, ` +
+    `${formatNumber(stats.all.pullRequests)} pull requests, and ` +
+    `${formatNumber(stats.all.repos)} repos since ${stats.all.since}; ` +
+    `${formatNumber(stats.work.commits)} work commits, ` +
+    `${formatNumber(stats.work.pullRequestsMerged)} merged of ` +
+    `${formatNumber(stats.work.pullRequests)} pull requests across ` +
+    `${formatNumber(stats.work.repos)} repos.`
+  );
+}
+
+export function updateReadmeAlt(readme, stats) {
+  const altAttrRe = /(\balt=")[^"]*(")/g;
+  const matches = [...readme.matchAll(altAttrRe)];
+  if (matches.length !== 1) {
+    throw new Error(
+      `Expected exactly 1 alt attribute in README.md, found ${matches.length}`,
+    );
+  }
+  const escaped = escapeXml(formatAltText(stats));
+  return readme.replace(altAttrRe, (_, prefix, suffix) => `${prefix}${escaped}${suffix}`);
+}
+
 export function renderSvg(stats, themeName) {
   const theme = THEMES[themeName];
   if (!theme) {
@@ -259,11 +284,18 @@ export function renderSvg(stats, themeName) {
 export function generateAll(rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')) {
   const statsPath = resolve(rootDir, 'stats.json');
   const assetsDir = resolve(rootDir, 'assets');
+  const readmePath = resolve(rootDir, 'README.md');
   const stats = JSON.parse(readFileSync(statsPath, 'utf8'));
 
   mkdirSync(assetsDir, { recursive: true });
   writeFileSync(resolve(assetsDir, 'stats-light.svg'), renderSvg(stats, 'light'), 'utf8');
   writeFileSync(resolve(assetsDir, 'stats-dark.svg'), renderSvg(stats, 'dark'), 'utf8');
+
+  const readme = readFileSync(readmePath, 'utf8');
+  const updatedReadme = updateReadmeAlt(readme, stats);
+  if (updatedReadme !== readme) {
+    writeFileSync(readmePath, updatedReadme, 'utf8');
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
