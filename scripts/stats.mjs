@@ -128,7 +128,7 @@ export function formatAltText(stats) {
   );
 }
 
-const STATS_IMAGE_SRC = 'assets/stats-light.svg';
+const STATS_IMAGE_SRCS = ['assets/stats-light.svg', 'assets/stats-dark.svg'];
 const IMG_TAG_RE = /<img(?=\s|\/?>)(?:"[^"]*"|'[^']*'|[^>"'])*>/gi;
 const ATTR_RE =
   /\s*([a-zA-Z_:][\w:.-]*)(?:(\s*=\s*")([^"]*)"|(?:\s*=\s*(?:'([^']*)'|([^\s"'=<>`]+))))?/g;
@@ -159,36 +159,48 @@ function parseImgAttributes(tag, tagStart) {
 }
 
 export function updateReadmeAlt(readme, stats) {
-  const statsAlts = [];
-  let statsImgCount = 0;
+  const bySrc = new Map(STATS_IMAGE_SRCS.map(src => [src, []]));
 
   for (const match of readme.matchAll(IMG_TAG_RE)) {
     const { srcs, alts } = parseImgAttributes(match[0], match.index);
-    if (srcs.length === 1 && srcs[0] === STATS_IMAGE_SRC) {
-      statsImgCount += 1;
-      statsAlts.push(...alts);
+    if (srcs.length === 1 && bySrc.has(srcs[0])) {
+      bySrc.get(srcs[0]).push(alts);
     }
   }
 
-  if (statsImgCount !== 1) {
-    throw new Error(
-      `Expected exactly 1 img tag with src="${STATS_IMAGE_SRC}" in README.md, ` +
-        `found ${statsImgCount}`,
-    );
-  }
-  if (statsAlts.length !== 1) {
-    throw new Error(
-      `Expected exactly 1 double-quoted alt attribute on stats img tag in README.md, ` +
-        `found ${statsAlts.length}`,
-    );
-  }
-  const [{ valueStart, valueEnd }] = statsAlts;
-  if (valueStart === null) {
-    throw new Error('Expected a double-quoted alt attribute on stats img tag in README.md');
+  const replacements = [];
+  for (const [targetSrc, foundTags] of bySrc) {
+    if (foundTags.length !== 1) {
+      throw new Error(
+        `Expected exactly 1 img tag with src="${targetSrc}" in README.md, ` +
+          `found ${foundTags.length}`,
+      );
+    }
+    const [alts] = foundTags;
+    if (alts.length !== 1) {
+      throw new Error(
+        `Expected exactly 1 double-quoted alt attribute on ${targetSrc} img tag in README.md, ` +
+          `found ${alts.length}`,
+      );
+    }
+    const [{ valueStart, valueEnd }] = alts;
+    if (valueStart === null) {
+      throw new Error(
+        `Expected a double-quoted alt attribute on ${targetSrc} img tag in README.md`,
+      );
+    }
+    replacements.push({ valueStart, valueEnd });
   }
 
+  replacements.sort((a, b) => a.valueStart - b.valueStart);
   const escaped = escapeXml(formatAltText(stats));
-  return `${readme.slice(0, valueStart)}${escaped}${readme.slice(valueEnd)}`;
+  let result = '';
+  let cursor = 0;
+  for (const { valueStart, valueEnd } of replacements) {
+    result += readme.slice(cursor, valueStart) + escaped;
+    cursor = valueEnd;
+  }
+  return result + readme.slice(cursor);
 }
 
 const monthYear = new Intl.DateTimeFormat('en-US', {

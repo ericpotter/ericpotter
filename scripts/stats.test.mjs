@@ -146,7 +146,10 @@ test('large work totals shrink together with 12px between adjacent values', () =
 test('editing one daily count regenerates eight images and the README total', t => {
   const dir = mkdtempSync(resolve(tmpdir(), 'profile-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  writeFileSync(resolve(dir, 'README.md'), '<img src="assets/stats-light.svg" alt="">');
+  writeFileSync(
+    resolve(dir, 'README.md'),
+    '<img src="assets/stats-light.svg" alt=""><img src="assets/stats-dark.svg" alt="">',
+  );
   const stats = structuredClone(FIXED_STATS);
   function generate() {
     writeFileSync(resolve(dir, 'stats.json'), JSON.stringify(stats));
@@ -159,7 +162,8 @@ test('editing one daily count regenerates eight images and the README total', t 
   stats.calendar.counts[0] = 1000;
   const after = generate();
   assert.ok(after.every((svg, i) => svg !== before[i]));
-  assert.match(readFileSync(resolve(dir, 'README.md'), 'utf8'), /1,560 contributions/);
+  const matches = readFileSync(resolve(dir, 'README.md'), 'utf8').match(/1,560 contributions/g);
+  assert.equal(matches?.length, 2);
 });
 
 test('formatAltText builds expected summary for fixed input', () => {
@@ -171,22 +175,32 @@ test('formatAltText builds expected summary for fixed input', () => {
   );
 });
 
-test('updateReadmeAlt rewrites the alt attribute, escapes HTML, and rejects bad counts', () => {
+test('updateReadmeAlt rewrites light and dark alt attributes, escapes HTML, and rejects bad counts', () => {
   const sampleReadme =
-    '<picture>\n  <img\n    alt="stale"\n    src="assets/stats-light.svg"\n  />\n</picture>\n';
+    '<picture>\n  <img\n    alt="stale"\n    src="assets/stats-light.svg"\n  />\n</picture>\n' +
+    '<picture>\n  <img\n    alt="stale"\n    src="assets/stats-dark.svg"\n  />\n</picture>\n';
   const specialStats = { ...FIXED_STATS, label: `A & B <"test"> '26` };
   const updated = updateReadmeAlt(sampleReadme, specialStats);
+  const expectedEscaped =
+    'A &amp; B &lt;&quot;test&quot;&gt; &apos;26: ' +
+    '560 contributions in the last year; ' +
+    '1,234 commits, 56 pull requests, and 12 repos since 2020; ' +
+    '789 work commits, 34 merged of 40 pull requests across 5 repos.';
 
   assert.equal(
     updated,
-    '<picture>\n  <img\n' +
-      '    alt="A &amp; B &lt;&quot;test&quot;&gt; &apos;26: ' +
-      '560 contributions in the last year; ' +
-      '1,234 commits, 56 pull requests, and 12 repos since 2020; ' +
-      '789 work commits, 34 merged of 40 pull requests across 5 repos."\n' +
-      '    src="assets/stats-light.svg"\n  />\n</picture>\n',
+    `<picture>\n  <img\n    alt="${expectedEscaped}"\n    src="assets/stats-light.svg"\n  />\n</picture>\n` +
+      `<picture>\n  <img\n    alt="${expectedEscaped}"\n    src="assets/stats-dark.svg"\n  />\n</picture>\n`,
   );
   assert.throws(() => updateReadmeAlt('<img src="a.svg" />', FIXED_STATS), /found 0/);
+  assert.throws(
+    () => updateReadmeAlt('<img src="assets/stats-light.svg" alt="a" />', FIXED_STATS),
+    /found 0/,
+  );
+  assert.throws(
+    () => updateReadmeAlt('<img src="assets/stats-dark.svg" alt="a" />', FIXED_STATS),
+    /found 0/,
+  );
   assert.throws(
     () => updateReadmeAlt('<img alt="a" /><img alt="b" />', FIXED_STATS),
     /found 0/,
@@ -194,23 +208,50 @@ test('updateReadmeAlt rewrites the alt attribute, escapes HTML, and rejects bad 
   assert.throws(
     () =>
       updateReadmeAlt(
-        '<img src="assets/stats-light.svg" alt="a" /><img src="assets/stats-light.svg" alt="b" />',
+        '<img src="assets/stats-light.svg" alt="a" /><img src="assets/stats-light.svg" alt="b" />' +
+          '<img src="assets/stats-dark.svg" alt="c" />',
         FIXED_STATS,
       ),
     /found 2/,
   );
   assert.throws(
-    () => updateReadmeAlt('<img src="assets/stats-light.svg" />', FIXED_STATS),
+    () =>
+      updateReadmeAlt(
+        '<img src="assets/stats-light.svg" alt="a" />' +
+          '<img src="assets/stats-dark.svg" alt="b" /><img src="assets/stats-dark.svg" alt="c" />',
+        FIXED_STATS,
+      ),
+    /found 2/,
+  );
+  assert.throws(
+    () =>
+      updateReadmeAlt(
+        '<img src="assets/stats-light.svg" /><img src="assets/stats-dark.svg" alt="b" />',
+        FIXED_STATS,
+      ),
     /found 0/,
   );
   assert.throws(
-    () => updateReadmeAlt('<img src="assets/stats-light.svg" alt=\'stale\' />', FIXED_STATS),
+    () =>
+      updateReadmeAlt(
+        '<img src="assets/stats-light.svg" alt=\'stale\' /><img src="assets/stats-dark.svg" alt="b" />',
+        FIXED_STATS,
+      ),
     /double-quoted/,
   );
   assert.throws(
     () =>
       updateReadmeAlt(
-        '<img src="assets/stats-light.svg" alt="first" alt="second" />',
+        '<img src="assets/stats-light.svg" alt="a" /><img src="assets/stats-dark.svg" alt=\'stale\' />',
+        FIXED_STATS,
+      ),
+    /double-quoted/,
+  );
+  assert.throws(
+    () =>
+      updateReadmeAlt(
+        '<img src="assets/stats-light.svg" alt="first" alt="second" />' +
+          '<img src="assets/stats-dark.svg" alt="b" />',
         FIXED_STATS,
       ),
     /found 2/,
@@ -222,25 +263,33 @@ test('updateReadmeAlt leaves unrelated images untouched and accepts HTML attribu
   const withOtherImages =
     '<img alt="badge" src="badge.svg" />\n' +
     '<img src="no-alt.svg" />\n' +
-    '<img src="assets/stats-light.svg" alt="stale" />\n';
+    '<img src="assets/stats-light.svg" alt="stale" />\n' +
+    '<img src="assets/stats-dark.svg" alt="stale" />\n';
 
   assert.equal(
     updateReadmeAlt(withOtherImages, FIXED_STATS),
     '<img alt="badge" src="badge.svg" />\n' +
       '<img src="no-alt.svg" />\n' +
-      `<img src="assets/stats-light.svg" alt="${expectedAlt}" />\n`,
+      `<img src="assets/stats-light.svg" alt="${expectedAlt}" />\n` +
+      `<img src="assets/stats-dark.svg" alt="${expectedAlt}" />\n`,
   );
 
-  const spacedAndSrcFirst = '<img src = "assets/stats-light.svg" alt = "stale" />';
+  const spacedAndSrcFirst =
+    '<img src = "assets/stats-light.svg" alt = "stale" />' +
+    '<img src = "assets/stats-dark.svg" alt = "stale" />';
   assert.equal(
     updateReadmeAlt(spacedAndSrcFirst, FIXED_STATS),
-    `<img src = "assets/stats-light.svg" alt = "${expectedAlt}" />`,
+    `<img src = "assets/stats-light.svg" alt = "${expectedAlt}" />` +
+      `<img src = "assets/stats-dark.svg" alt = "${expectedAlt}" />`,
   );
 
-  const spacedAndAltFirst = '<img alt = "stale" src = "assets/stats-light.svg" />';
+  const spacedAndAltFirst =
+    '<img alt = "stale" src = "assets/stats-dark.svg" />' +
+    '<img alt = "stale" src = "assets/stats-light.svg" />';
   assert.equal(
     updateReadmeAlt(spacedAndAltFirst, FIXED_STATS),
-    `<img alt = "${expectedAlt}" src = "assets/stats-light.svg" />`,
+    `<img alt = "${expectedAlt}" src = "assets/stats-dark.svg" />` +
+      `<img alt = "${expectedAlt}" src = "assets/stats-light.svg" />`,
   );
 });
 
@@ -281,5 +330,6 @@ test('live stats.json satisfies snapshot invariants and matches generated output
   }
 
   const readme = readFileSync(resolve(ROOT_DIR, 'README.md'), 'utf8');
+  assert.doesNotMatch(readme, /prefers-color-scheme/);
   assert.equal(updateReadmeAlt(readme, liveStats), readme);
 });
