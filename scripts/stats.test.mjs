@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
@@ -120,6 +120,23 @@ test('early highest week keeps the flag pole on the peak column, flies right, an
   const phone = heroArt(week1Peak, 'light', 'phone');
   // On phone (cols=77, n=53), week 1 starts at col 2 (x=8), H=30 -> y=(105-30)*4 - 24 = 276.
   assert.ok(phone.includes('<g transform="translate(8 276)"><rect x="0" y="0" width="4" height="4" fill="#14233f"/><rect x="4" y="0" width="16" height="4" fill="#e4572e"/>'));
+});
+
+test('heroArt places boat in earlier equal gap, moves person off water, offsets 10 weeks, and snows at 60%', () => {
+  const tiedGaps = heroArt([0, 10, 0], 'light', 'desktop');
+  assert.ok(tiedGaps.includes('<g transform="translate(114 294)">'));
+  assert.ok(!tiedGaps.includes('<g transform="translate(678 294)">'));
+
+  const waterToLand = heroArt([0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 10], 'light', 'desktop');
+  assert.ok(waterToLand.includes('<g transform="translate(136 230)">'));
+
+  const tenWeek = heroArt([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 10], 'light', 'desktop');
+  assert.ok(tenWeek.includes('<g transform="translate(64 230)">'));
+
+  const belowSnow = heroArt([59, 100], 'dark', 'desktop');
+  const atSnow = heroArt([60, 100], 'dark', 'desktop');
+  assert.ok(!/<rect x="0" [^>]*fill="#dbe2ff"\/>/.test(belowSnow));
+  assert.ok(/<rect x="0" [^>]*fill="#dbe2ff"\/>/.test(atSnow));
 });
 
 test('desktop caption follows the calendar across years', () => {
@@ -383,4 +400,42 @@ test('live stats.json satisfies snapshot invariants and matches generated output
   const readme = readFileSync(resolve(ROOT_DIR, 'README.md'), 'utf8');
   assert.doesNotMatch(readme, /prefers-color-scheme/);
   assert.equal(updateReadmeAlt(readme, liveStats), readme);
+
+  const assetPaths = readme.match(/assets\/[^\s"'>]+/g) ?? [];
+  assert.ok(assetPaths.length > 0);
+  for (const assetPath of assetPaths) {
+    assert.ok(existsSync(resolve(ROOT_DIR, assetPath)), `missing ${assetPath}`);
+  }
+
+  const links = [...readme.matchAll(/<a\s+href="([^"]*)"|\[[^\]]+\]\(([^)]+)\)/g)]
+    .map(match => match[1] ?? match[2]);
+  assert.deepEqual(links, [
+    '#gh-light-mode-only',
+    '#gh-dark-mode-only',
+    'https://eric.edify.games',
+    'https://www.linkedin.com/in/tsung-yueh-lai/',
+    'https://eric.edify.games/Tsung-Yueh_Lai_Resume.pdf',
+    'https://www.longfellowdb.com/#gh-light-mode-only',
+    'https://www.longfellowdb.com/#gh-dark-mode-only',
+    '#gh-light-mode-only',
+    '#gh-dark-mode-only',
+    '#gh-light-mode-only',
+    '#gh-dark-mode-only',
+    '#gh-light-mode-only',
+    '#gh-dark-mode-only',
+    '#gh-light-mode-only',
+    '#gh-dark-mode-only',
+    'https://leaseqa-client.vercel.app/#gh-light-mode-only',
+    'https://leaseqa-client.vercel.app/#gh-dark-mode-only',
+    'https://kambaz-next-js-tsungyueh-lai.vercel.app/#gh-light-mode-only',
+    'https://kambaz-next-js-tsungyueh-lai.vercel.app/#gh-dark-mode-only',
+    'https://github.com/ericpotter/autheria#gh-light-mode-only',
+    'https://github.com/ericpotter/autheria#gh-dark-mode-only',
+    'https://github.com/ericpotter/kambaz-next-js-tsungyueh-lai',
+    'https://youtube.com/shorts/g5GCZxCHmIs',
+    '#gh-light-mode-only',
+    '#gh-dark-mode-only',
+    '#gh-light-mode-only',
+    '#gh-dark-mode-only',
+  ]);
 });
