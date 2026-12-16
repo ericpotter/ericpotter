@@ -109,10 +109,13 @@ export function heroArt(weeks, mode, size, overlay = '') {
     const fx = flyRight ? fc * px : fc * px - 4 * px;
     extra.push(sprite(flag, px, { r: '#e4572e', x: t.pole }, fx, (ground - H[fc]) * px - 6 * px));
     // Person: ten weeks before the flag, walking right. On water, move to the next week with land.
-    let w = Math.max(0, peak - 10);
-    while (!weeks[w]) w += 1;
-    const c = firstCol(w), hp = s.heroPx;
-    extra.push(sprite(SPRITES.person, hp, { h: '#2a1c18', s: '#f2c39a', k: '#14233f', b: '#e4572e', r: '#f2a413', n: t.legs }, Math.max(0, c * px - 2 * hp), (ground - H[c]) * px - 10 * hp));
+    // Leave out when peak is 0 so the person does not cover the flag at x 0.
+    if (peak > 0) {
+      let w = Math.max(0, peak - 10);
+      while (!weeks[w]) w += 1;
+      const c = firstCol(w), hp = s.heroPx;
+      extra.push(sprite(SPRITES.person, hp, { h: '#2a1c18', s: '#f2c39a', k: '#14233f', b: '#e4572e', r: '#f2a413', n: t.legs }, Math.max(0, c * px - 2 * hp), (ground - H[c]) * px - 10 * hp));
+    }
   }
   // Boat: centred in the longest run of empty weeks (the earliest if tied). Left out if the gap is too narrow.
   let best = [0, 0];

@@ -108,18 +108,19 @@ test('empty weeks show water and a boat, tied peaks flag the later week', () => 
   assert.ok(tied.includes('#2a1c18'));
 });
 
-test('early highest week keeps the flag pole on the peak column, flies right, and clamps person x >= 0', () => {
+test('early highest week keeps the flag pole, omits person at week 0, and clamps person x >= 0', () => {
   const early = [800, ...Array(52).fill(5)];
   const desktop = heroArt(early, 'light', 'desktop');
-  // Peak is week 0 (col 0, H=15 -> y=204): pole sits at x=0 and flag flies right.
+  // Peak is week 0 (col 0, H=15 -> y=204): pole sits at x=0, flag flies right, and person is omitted.
   assert.ok(desktop.includes('<g transform="translate(0 204)"><rect x="0" y="0" width="6" height="6" fill="#14233f"/><rect x="6" y="0" width="24" height="6" fill="#e4572e"/>'));
-  // Person starts at x=0 instead of negative x.
-  assert.ok(desktop.includes('<g transform="translate(0 200)"><rect x="8" y="0" width="16" height="4" fill="#2a1c18"/>'));
+  assert.ok(!desktop.includes('#2a1c18'));
 
   const week1Peak = [5, 800, ...Array(51).fill(5)];
   const phone = heroArt(week1Peak, 'light', 'phone');
   // On phone (cols=77, n=53), week 1 starts at col 2 (x=8), H=30 -> y=(105-30)*4 - 24 = 276.
   assert.ok(phone.includes('<g transform="translate(8 276)"><rect x="0" y="0" width="4" height="4" fill="#14233f"/><rect x="4" y="0" width="16" height="4" fill="#e4572e"/>'));
+  // Person at week 0 starts at x=0 (clamped from negative x), H=2 -> y=(105-2)*4 - 30 = 382.
+  assert.ok(phone.includes('<g transform="translate(0 382)"><rect x="6" y="0" width="12" height="3" fill="#2a1c18"/>'));
 });
 
 test('heroArt places boat in earlier equal gap, moves person off water, offsets 10 weeks, and snows at 60%', () => {
