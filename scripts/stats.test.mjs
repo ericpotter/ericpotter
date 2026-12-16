@@ -408,6 +408,16 @@ test('live stats.json satisfies snapshot invariants and matches generated output
     assert.ok(existsSync(resolve(ROOT_DIR, assetPath)), `missing ${assetPath}`);
   }
 
+  const modeLinks = [...readme.matchAll(/<a\s+[^>]*href="([^"]*#gh-(light|dark)-mode-only)"[^>]*>([\s\S]*?)<\/a>/g)];
+  assert.equal(modeLinks.length, 22);
+  for (const [, href, mode, body] of modeLinks) {
+    const innerPaths = body.match(/assets\/[^\s"'>]+/g) ?? [];
+    assert.ok(innerPaths.length > 0, `no assets in ${href}`);
+    for (const assetPath of innerPaths) {
+      assert.ok(assetPath.endsWith(`-${mode}.svg`), `${assetPath} in ${href}`);
+    }
+  }
+
   const links = [...readme.matchAll(/<a\s+href="([^"]*)"|\[[^\]]+\]\(([^)]+)\)/g)]
     .map(match => match[1] ?? match[2]);
   assert.deepEqual(links, [
