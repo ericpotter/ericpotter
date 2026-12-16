@@ -10,9 +10,13 @@ import {
   formatAltText,
   generateAll,
   getLevel,
+  renderHero,
   renderSvg,
   updateReadmeAlt,
 } from './stats.mjs';
+
+import { heroArt, weekTotals } from './hero-art.mjs';
+import { text, textWidth } from './text.mjs';
 
 const ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const liveStats = JSON.parse(readFileSync(resolve(ROOT_DIR, 'stats.json'), 'utf8'));
@@ -89,28 +93,73 @@ test('buildCalendarGrid maps fixed input to levels, offset 2, and 53 columns', (
   );
 });
 
-test('renderSvg is deterministic and renders fixed input numbers and levels', () => {
-  for (const theme of ['light', 'dark']) {
-    const first = renderSvg(FIXED_STATS, theme);
-    const second = renderSvg(FIXED_STATS, theme);
-    assert.equal(first, second);
-    assert.match(first, /<title id="card-title">Snapshot, Test 2026: 560/);
-    for (const token of [
-      'Snapshot, Test 2026',
-      '2025-12-16 to 2026-12-15',
-      '560 contributions in the last year',
-      'SINCE 2020',
-      '1,234',
-      '56',
-      '12',
-      '789',
-      '34 / 40',
-      '5',
-      ...THEMES[theme].levels.map((color) => `fill="${color}"`),
-    ]) {
-      assert.ok(first.includes(token), `${theme} SVG missing "${token}"`);
+test('weeks start on Sunday and include partial weeks at both ends', () => {
+  assert.deepEqual(weekTotals({ from: '2026-01-03', counts: [4, 5, 1, 0, 0, 0, 0, 3, 8] }),
+    [4, 9, 8]);
+});
+
+test('empty weeks show water and a boat, tied peaks flag the later week', () => {
+  const empty = heroArt([0, 0], 'light', 'desktop');
+  assert.ok(empty.includes('#1c5f9b') && empty.includes('#6b4226'));
+  assert.ok(!empty.includes('#2a1c18'));
+  const tied = heroArt([10, 10], 'light', 'desktop');
+  assert.ok(!tied.includes('#1c5f9b') && !tied.includes('#6b4226'));
+  assert.ok(tied.includes('translate(402 204)')); // Column 71, limited to 15 squares.
+  assert.ok(tied.includes('#2a1c18'));
+});
+
+test('desktop caption follows the calendar across years', () => {
+  const hero = renderHero({ from: '2026-12-31', counts: [1, 2] }, 'dark', 'desktop');
+  assert.ok(hero.includes(text('Each step is one week of contributions, December 2026 to January 2027',
+    30, 367, 'M', 14.5, '#ffffff')));
+});
+
+test('stats use outlines and wrap the phone calendar after 27 weeks', () => {
+  for (const mode of ['light', 'dark']) {
+    const theme = THEMES[mode];
+    const desktop = renderSvg(FIXED_STATS, mode);
+    assert.equal(desktop, renderSvg(FIXED_STATS, mode));
+    assert.ok(desktop.includes(text('560 contributions in the last year', 28, 192,
+      'M', 14.5, theme.text)));
+    assert.ok(desktop.includes(text('34 / 40', 576, 257, 'J', 48, theme.text)));
+    const phone = renderSvg(FIXED_STATS, mode, 'phone');
+    assert.doesNotMatch(phone, /<text/);
+    for (const [i, color] of theme.levels.entries()) {
+      const y = 112 + i * 10;
+      assert.ok(phone.includes(`<rect x="20" y="${y}" width="8" height="8" fill="${color}"`));
     }
+    assert.ok(phone.includes('<rect x="280" y="152"'));
+    assert.ok(phone.includes('<rect x="20" y="192"'));
   }
+});
+
+test('large work totals shrink together with 12px between adjacent values', () => {
+  const stats = structuredClone(FIXED_STATS);
+  stats.work.pullRequests = 123456789;
+  const svg = renderSvg(stats, 'light', 'phone');
+  const size = 36 * (130 / textWidth('34 / 123,456,789', 'J', 36));
+  assert.ok(size < 36);
+  assert.ok(svg.includes(text('789', 20, 429, 'J', size, THEMES.light.text)));
+  assert.ok(svg.includes(text('5', 246, 429, 'J', size, THEMES.light.text)));
+});
+
+test('editing one daily count regenerates eight images and the README total', t => {
+  const dir = mkdtempSync(resolve(tmpdir(), 'profile-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(resolve(dir, 'README.md'), '<img src="assets/stats-light.svg" alt="">');
+  const stats = structuredClone(FIXED_STATS);
+  function generate() {
+    writeFileSync(resolve(dir, 'stats.json'), JSON.stringify(stats));
+    generateAll(dir);
+    return ['hero', 'stats'].flatMap(name =>
+      ['light', 'dark', 'phone-light', 'phone-dark'].map(suffix =>
+        readFileSync(resolve(dir, 'assets', `${name}-${suffix}.svg`), 'utf8')));
+  }
+  const before = generate();
+  stats.calendar.counts[0] = 1000;
+  const after = generate();
+  assert.ok(after.every((svg, i) => svg !== before[i]));
+  assert.match(readFileSync(resolve(dir, 'README.md'), 'utf8'), /1,560 contributions/);
 });
 
 test('formatAltText builds expected summary for fixed input', () => {
@@ -223,8 +272,12 @@ test('live stats.json satisfies snapshot invariants and matches generated output
   assert.equal(grid.toDate, liveStats.snapshot);
 
   for (const theme of ['light', 'dark']) {
-    const svgPath = resolve(ROOT_DIR, 'assets', `stats-${theme}.svg`);
-    assert.equal(readFileSync(svgPath, 'utf8'), renderSvg(liveStats, theme));
+    for (const size of ['desktop', 'phone']) {
+      const suffix = size === 'phone' ? `phone-${theme}` : theme;
+      const read = name => readFileSync(resolve(ROOT_DIR, 'assets', `${name}-${suffix}.svg`), 'utf8');
+      assert.equal(read('stats'), renderSvg(liveStats, theme, size));
+      assert.equal(read('hero'), renderHero(liveStats.calendar, theme, size));
+    }
   }
 
   const readme = readFileSync(resolve(ROOT_DIR, 'README.md'), 'utf8');

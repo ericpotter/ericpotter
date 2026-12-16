@@ -2,34 +2,22 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { heroArt, weekTotals } from './hero-art.mjs';
+import { text, textWidth } from './text.mjs';
+
 const DAY_MS = 86_400_000;
 const MONTH_NAMES = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
-const FONT_FAMILY =
-  "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif";
-
 export const THEMES = {
   light: {
-    bg: '#ffffff',
-    border: '#d0d7de',
-    divider: '#d8dee4',
-    text: '#1f2328',
-    muted: '#656d76',
-    cellStroke: '#1b1f23',
-    cellStrokeOpacity: '0.06',
-    levels: ['#ebedf0', '#9be9a8', '#40c463', '#30a14e', '#216e39'],
+    bg: '#edf6fb', border: '#14233f', divider: '#d3e8f3', text: '#14233f', muted: '#47597a',
+    levels: ['#cde1ee', '#bfe38f', '#7cc957', '#3f8f45', '#1b5230'],
   },
   dark: {
-    bg: '#0d1117',
-    border: '#30363d',
-    divider: '#21262d',
-    text: '#e6edf3',
-    muted: '#8b949e',
-    cellStroke: '#ffffff',
-    cellStrokeOpacity: '0.05',
-    levels: ['#161b22', '#0e4429', '#006d32', '#26a641', '#39d353'],
+    bg: '#171d3f', border: '#6675cf', divider: '#232b59', text: '#ffffff', muted: '#b3bce8',
+    levels: ['#2a3263', '#2f6d5a', '#46a37a', '#93e391', '#ffd84a'],
   },
 };
 
@@ -203,130 +191,95 @@ export function updateReadmeAlt(readme, stats) {
   return `${readme.slice(0, valueStart)}${escaped}${readme.slice(valueEnd)}`;
 }
 
-export function renderSvg(stats, themeName) {
+const monthYear = new Intl.DateTimeFormat('en-US', {
+  month: 'long', year: 'numeric', timeZone: 'UTC',
+});
+
+export function renderHero(calendar, mode, size) {
+  const phone = size === 'phone';
+  const intro = readFileSync(new URL(`./intro-${size}.svg`, import.meta.url), 'utf8');
+  const start = parseUtcDate(calendar.from);
+  const end = start + (calendar.counts.length - 1) * DAY_MS;
+  const caption = 'Each step is one week of contributions' +
+    (phone ? '' : `, ${monthYear.format(start)} to ${monthYear.format(end)}`);
+
+  const overlay = [
+    `<g fill="${THEMES[mode].text}">${intro}</g>`,
+    text(caption, phone ? 18 : 30, phone ? 446 : 367, 'M', phone ? 14 : 14.5, '#ffffff'),
+  ].join('\n');
+  return heroArt(weekTotals(calendar), mode, size, overlay);
+}
+
+function metrics(theme, phone, heading, xs, y, values, labels) {
+  const size = phone ? 36 : 48;
+  // Reserve a gap before each neighbor and scale the whole row together.
+  const widths = values.map(value => textWidth(value, 'J', size));
+  const scale = Math.min(1, ...widths.map((width, i) =>
+    (xs[i + 1] - xs[i] - (i < values.length - 1 ? 12 : 0)) / width,
+  ));
+  return [
+    text(heading, xs[0], y, 'M', phone ? 14 : 15, theme.muted),
+    ...values.map((value, i) =>
+      text(value, xs[i], y + (phone ? 15 : 17), 'J', size * scale, theme.text) +
+      text(labels[i], xs[i], y + (phone ? 51 : 64), 'R', phone ? 13 : 14.5, theme.muted),
+    ),
+  ].join('\n');
+}
+
+export function renderSvg(stats, themeName, size = 'desktop') {
   const theme = THEMES[themeName];
-  if (!theme) {
-    throw new Error(`Unknown theme: ${themeName}`);
-  }
+  if (!theme) throw new Error(`Unknown theme: ${themeName}`);
 
-  const grid = buildCalendarGrid(stats.calendar.from, stats.calendar.counts);
-  const cellSize = 11;
-  const cellGap = 3;
-  const step = cellSize + cellGap;
-  const gridX = 56;
-  const gridY = 68;
-  const gridWidth = grid.totalColumns * step - cellGap;
-  const cardWidth = gridX + gridWidth + 25;
-  const cardHeight = 294;
-  const rightEdge = gridX + gridWidth;
-
-  const titleText =
-    `${stats.label}: ${formatNumber(stats.all.contributionsLastYear)} ` +
-    `contributions in the last year`;
-
-  const monthTexts = grid.monthLabels
-    .map(
-      ({ col, label }) =>
-        `  <text x="${gridX + col * step}" y="58" font-size="10" ` +
-        `fill="${theme.muted}">${escapeXml(label)}</text>`,
-    )
-    .join('\n');
-
-  const dayLabels = [
-    { row: 1, label: 'Mon' },
-    { row: 3, label: 'Wed' },
-    { row: 5, label: 'Fri' },
-  ]
-    .map(
-      ({ row, label }) =>
-        `  <text x="24" y="${gridY + row * step + 9}" font-size="10" ` +
-        `fill="${theme.muted}">${label}</text>`,
-    )
-    .join('\n');
-
-  const cellRects = grid.cells
-    .map(({ col, row, date, count, level }) => {
-      const x = gridX + col * step;
-      const y = gridY + row * step;
-      const unit = count === 1 ? 'contribution' : 'contributions';
-      return (
-        `  <rect x="${x}" y="${y}" width="${cellSize}" height="${cellSize}" ` +
-        `rx="2" ry="2" fill="${theme.levels[level]}" ` +
-        `stroke="${theme.cellStroke}" stroke-opacity="${theme.cellStrokeOpacity}">` +
-        `<title>${escapeXml(date)}: ${count} ${unit}</title></rect>`
-      );
-    })
-    .join('\n');
-
-  const legendX = [694, 708, 722, 736, 750];
-  const legendRects = theme.levels
-    .map(
-      (color, index) =>
-        `  <rect x="${legendX[index]}" y="176" width="${cellSize}" ` +
-        `height="${cellSize}" rx="2" ry="2" fill="${color}" ` +
-        `stroke="${theme.cellStroke}" stroke-opacity="${theme.cellStrokeOpacity}"/>`,
-    )
-    .join('\n');
-
-  const allStats = [
-    { x: 24, value: formatNumber(stats.all.commits), label: 'Commits' },
-    { x: 152, value: formatNumber(stats.all.pullRequests), label: 'Pull requests' },
-    { x: 280, value: formatNumber(stats.all.repos), label: 'Repos' },
-  ];
-
-  const workStats = [
-    { x: 434, value: formatNumber(stats.work.commits), label: 'Commits' },
-    {
-      x: 562,
-      value:
-        `${formatNumber(stats.work.pullRequestsMerged)} / ` +
-        `${formatNumber(stats.work.pullRequests)}`,
-      label: 'PRs merged / total',
-    },
-    { x: 716, value: formatNumber(stats.work.repos), label: 'Repos' },
-  ];
-
-  const renderMetricGroup = (items) =>
-    items
-      .map(
-        ({ x, value, label }) =>
-          `  <text x="${x}" y="254" font-size="20" font-weight="600" ` +
-          `fill="${theme.text}">${escapeXml(value)}</text>\n` +
-          `  <text x="${x}" y="272" font-size="12" ` +
-          `fill="${theme.muted}">${escapeXml(label)}</text>`,
-      )
-      .join('\n');
+  const { calendar, all, work } = stats;
+  const grid = buildCalendarGrid(calendar.from, calendar.counts);
+  const phone = size === 'phone';
+  const [w, h, left, cell] = phone ? [308, 492, 20, 8] : [846, 346, 28, 12];
+  const range = `${grid.fromDate} to ${grid.toDate}`;
+  const total = `${formatNumber(all.contributionsLastYear)} contributions in the last year`;
+  const x = col => phone ? 20 + (col % 27) * 10 : 36 + col * 14.6;
+  const y = col => phone ? (col < 27 ? 92 : 192) : 82;
+  const square = (cx, cy, color) =>
+    `<rect x="${+cx.toFixed(1)}" y="${+cy.toFixed(1)}" width="${cell}" height="${cell}" ` +
+    `fill="${color}"/>`;
+  const small = phone ? 13 : 14;
 
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${cardWidth}" height="${cardHeight}" ` +
-      `viewBox="0 0 ${cardWidth} ${cardHeight}" role="img" aria-labelledby="card-title">`,
-    `  <title id="card-title">${escapeXml(titleText)}</title>`,
-    `  <style>text { font-family: ${FONT_FAMILY}; }</style>`,
-    `  <rect x="0.5" y="0.5" width="${cardWidth - 1}" height="${cardHeight - 1}" ` +
-      `rx="6" fill="${theme.bg}" stroke="${theme.border}"/>`,
-    `  <text x="24" y="34" font-size="14" font-weight="600" ` +
-      `fill="${theme.text}">${escapeXml(stats.label)}</text>`,
-    `  <text x="${rightEdge}" y="34" font-size="12" text-anchor="end" ` +
-      `fill="${theme.muted}">${escapeXml(grid.fromDate)} to ${escapeXml(grid.toDate)}</text>`,
-    monthTexts,
-    dayLabels,
-    cellRects,
-    `  <text x="${gridX}" y="186" font-size="12" fill="${theme.muted}">` +
-      `${escapeXml(formatNumber(stats.all.contributionsLastYear))} ` +
-      `contributions in the last year</text>`,
-    `  <text x="688" y="185" font-size="11" text-anchor="end" ` +
-      `fill="${theme.muted}">Less</text>`,
-    legendRects,
-    `  <text x="${rightEdge}" y="185" font-size="11" text-anchor="end" ` +
-      `fill="${theme.muted}">More</text>`,
-    `  <line x1="24" y1="204" x2="${cardWidth - 24}" y2="204" stroke="${theme.divider}"/>`,
-    `  <line x1="410" y1="216" x2="410" y2="278" stroke="${theme.divider}"/>`,
-    `  <text x="24" y="228" font-size="11" font-weight="600" letter-spacing="0.4" ` +
-      `fill="${theme.muted}">ALL TIME (SINCE ${escapeXml(stats.all.since)})</text>`,
-    renderMetricGroup(allStats),
-    `  <text x="434" y="228" font-size="11" font-weight="600" letter-spacing="0.4" ` +
-      `fill="${theme.muted}">WORK</text>`,
-    renderMetricGroup(workStats),
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`,
+    `<title>${escapeXml(formatAltText(stats))}</title>`,
+    '<g shape-rendering="crispEdges">',
+    `<path fill="${theme.border}" d="M4 0H${w - 4}V4H${w}V${h - 4}H${w - 4}V${h}H4V${h - 4}H0V4H4Z"/>`,
+    `<rect x="4" y="4" width="${w - 8}" height="${h - 8}" fill="${theme.bg}"/>`,
+    ...grid.cells.map(({ col, row, level }) =>
+      square(x(col), y(col) + row * (phone ? 10 : 14.6), theme.levels[level]),
+    ),
+    ...theme.levels.map((color, i) =>
+      square(phone ? 202 + i * 11 : 692 + i * 15, phone ? 297 : 195, color),
+    ),
+    `<path fill="${theme.divider}" d="${phone
+      ? 'M20 318h268v4H20ZM20 404h268v4H20Z'
+      : 'M28 224h790v4H28ZM424 240h4v86h-4Z'}"/>`,
+    '</g>',
+    text(stats.label, left, phone ? 12 : 13, 'J', phone ? 28 : 36, theme.text),
+    text(range, phone ? left : 816 - textWidth(range, 'R', small),
+      phone ? 44 : 27, 'R', small, theme.muted),
+    ...grid.monthLabels.map(({ col, label }) => {
+      const start = phone ? Math.min(x(col), 292 - textWidth(label, 'R', 13)) : x(col);
+      return text(label, start, y(col) - (phone ? 19 : 21), 'R', 13, theme.muted);
+    }),
+    text(total, left, phone ? 270 : 192, 'M', 14.5, theme.text),
+    text('Less', (phone ? 196 : 682) - textWidth('Less', 'R', small),
+      phone ? 293 : 192, 'R', small, theme.muted),
+    text('More', phone ? 261 : 783, phone ? 293 : 192, 'R', small, theme.muted),
+    metrics(theme, phone, `All time, since ${all.since}`,
+      phone ? [20, 112, 232, 288] : [28, 162, 306, 412], phone ? 328 : 240,
+      [all.commits, all.pullRequests, all.repos].map(formatNumber),
+      ['Commits', 'Pull requests', 'Repos']),
+    metrics(theme, phone, 'Work',
+      phone ? [20, 104, 246, 288] : [448, 576, 766, 818], phone ? 414 : 240,
+      [formatNumber(work.commits),
+        `${formatNumber(work.pullRequestsMerged)} / ${formatNumber(work.pullRequests)}`,
+        formatNumber(work.repos)],
+      ['Commits', 'PRs merged / total', 'Repos']),
     '</svg>',
     '',
   ].join('\n');
@@ -339,13 +292,20 @@ export function generateAll(rootDir = resolve(dirname(fileURLToPath(import.meta.
 
   const stats = JSON.parse(readFileSync(statsPath, 'utf8'));
   const readme = readFileSync(readmePath, 'utf8');
-  const lightSvg = renderSvg(stats, 'light');
-  const darkSvg = renderSvg(stats, 'dark');
+  // A daily edit must update the visible total and the accessible summary together.
+  stats.all.contributionsLastYear = stats.calendar.counts.reduce((sum, n) => sum + n, 0);
   const updatedReadme = updateReadmeAlt(readme, stats);
+  const files = new Map();
+  for (const mode of Object.keys(THEMES)) {
+    for (const size of ['desktop', 'phone']) {
+      const suffix = size === 'phone' ? `phone-${mode}` : mode;
+      files.set(`stats-${suffix}.svg`, renderSvg(stats, mode, size));
+      files.set(`hero-${suffix}.svg`, renderHero(stats.calendar, mode, size));
+    }
+  }
 
   mkdirSync(assetsDir, { recursive: true });
-  writeFileSync(resolve(assetsDir, 'stats-light.svg'), lightSvg, 'utf8');
-  writeFileSync(resolve(assetsDir, 'stats-dark.svg'), darkSvg, 'utf8');
+  for (const [name, svg] of files) writeFileSync(resolve(assetsDir, name), svg);
   if (updatedReadme !== readme) {
     writeFileSync(readmePath, updatedReadme, 'utf8');
   }

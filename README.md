@@ -1,42 +1,32 @@
-# Tsung-Yueh (Eric) Lai
+<p><picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 1011px) and (prefers-color-scheme: dark)" srcset="assets/hero-phone-dark.svg">
+  <source media="(max-width: 600px), (min-width: 768px) and (max-width: 1011px)" srcset="assets/hero-phone-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg">
+  <img src="assets/hero-light.svg" width="846" alt="Tsung-Yueh (Eric) Lai. AI and software engineer, Taipei to Boston. M.S. in Computer Science student at Northeastern University. Software Engineer Co-op at Waterside Group, and Co-founder &amp; CEO of Edify Entertainment, a game studio.">
+</picture></p>
 
-AI and software engineer, Taipei to Boston, M.S. in Computer Science student at Northeastern University.\
-Software Engineer Co-op at Waterside Group, and Co-founder & CEO of Edify Entertainment, a game studio.
-
-## Stack
-
-![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
-![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![Next.js](https://img.shields.io/badge/Next.js-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)
-![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
-![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
-![Swift](https://img.shields.io/badge/Swift-F05138?style=for-the-badge&logo=swift&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
-
-## Stats
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/stats-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="assets/stats-light.svg" />
-  <img
-    alt="Snapshot, December 2026: 7,521 contributions in the last year; 7,269 commits, 452 pull requests, and 42 repos since 2017; 4,809 work commits, 291 merged of 308 pull requests across 8 repos."
-    src="assets/stats-light.svg"
-  />
-</picture>
+<p><a href="https://eric.edify.games"><picture><source media="(max-width: 600px)" srcset="assets/button-website-phone.svg"><img src="assets/button-website.svg" width="33%" alt="Website"></picture></a><a href="https://www.linkedin.com/in/tsung-yueh-lai/"><picture><source media="(max-width: 600px)" srcset="assets/button-linkedin-phone.svg"><img src="assets/button-linkedin.svg" width="33%" alt="LinkedIn"></picture></a><a href="https://eric.edify.games/Tsung-Yueh_Lai_Resume.pdf"><picture><source media="(max-width: 600px)" srcset="assets/button-resume-phone.svg"><img src="assets/button-resume.svg" width="33%" alt="Resume"></picture></a></p>
 
 ## Featured projects
 
-- **Multi-Tenant AI Chatbot Platform** ([Live](https://www.longfellowdb.com/)): Built at Waterside Group with configurable personality and per-business knowledge bases, an end-to-end RAG pipeline using Anthropic Claude, Voyage AI embeddings, and vector search over Payload CMS, and HubSpot CRM API integration; live on Longfellow Design Build.
-- **AI Forged Seal Recognition System**: Mobile-based seal recognition system built with National Chengchi University and the Kaohsiung Police Department, achieving 97% accuracy for government seals and 92% for company seals; Best Paper Award at the 2025 IEEE ICCBE Conference.
-- **AI Traffic Accident Speed Calculation System**: Computer vision system calculating vehicle speed from dashcam footage with 8.7% RMSE, reducing officer review time by 90% (30 min to 3 min); 1st Place at the 2025 AIGO Contest (Top 4.8%, 2/41 teams) and adopted by the Kaohsiung Police Department.
-- **Marine Species Identification Platform**: Cloud-based fish species identification and statistics platform built with Taiwan's National Museum of Marine Science & Technology, processing 40TB of underwater video to identify 20+ coral reef fish species.
-- **AI TCM Sleep Disorder Diagnosis**: Traditional Chinese Medicine diagnostic system built with Giant Power Technology Biomedical Corp., integrating HRV data with an LLM using RAG and Chain-of-Thought to achieve 70% accuracy on 23 cases; published at the 2025 ICEIB Conference.
-- **LeaseQA** ([Live](https://leaseqa-client.vercel.app/)): Q&A platform for lease problems connecting users directly with attorneys, built with React, Next.js, and Node.js in collaboration with a professor.
-- **Kambaz LMS** ([Live](https://kambaz-next-js-tsungyueh-lai.vercel.app/) | [GitHub](https://github.com/ericpotter/kambaz-next-js-tsungyueh-lai)): Canvas-like learning management system with course management, assignment submission, grading, and user authentication, built with Next.js, React, TypeScript, and Node.js.
-- **Autheria - TOEFL Speaking Bot** ([GitHub](https://github.com/ericpotter/autheria) | [Demo](https://youtube.com/shorts/g5GCZxCHmIs)): LINE bot for TOEFL speaking practice using Whisper API for speech transcription and Gemini API for feedback.
+<p><a href="https://www.longfellowdb.com/"><picture><source media="(max-width: 1279px) and (prefers-color-scheme: dark)" srcset="assets/card-chatbot-phone-dark.svg"><source media="(max-width: 1279px)" srcset="assets/card-chatbot-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="assets/card-chatbot-dark.svg"><img src="assets/card-chatbot-light.svg" width="422" alt="Multi-Tenant AI Chatbot Platform (Live). Built at Waterside Group, live on Longfellow Design Build."></picture></a><picture><source media="(max-width: 1279px) and (prefers-color-scheme: dark)" srcset="assets/card-seal-phone-dark.svg"><source media="(max-width: 1279px)" srcset="assets/card-seal-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="assets/card-seal-dark.svg"><img src="assets/card-seal-light.svg" width="422" alt="AI Forged Seal Recognition System. 97% accuracy on government seals, 92% on company seals. Best Paper Award, 2025 IEEE ICCBE."></picture><picture><source media="(max-width: 1279px) and (prefers-color-scheme: dark)" srcset="assets/card-speed-phone-dark.svg"><source media="(max-width: 1279px)" srcset="assets/card-speed-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="assets/card-speed-dark.svg"><img src="assets/card-speed-light.svg" width="422" alt="AI Traffic Accident Speed Calculation System. Speed from dashcam footage, 8.7% RMSE. 1st Place, 2025 AIGO Contest."></picture><picture><source media="(max-width: 1279px) and (prefers-color-scheme: dark)" srcset="assets/card-marine-phone-dark.svg"><source media="(max-width: 1279px)" srcset="assets/card-marine-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="assets/card-marine-dark.svg"><img src="assets/card-marine-light.svg" width="422" alt="Marine Species Identification Platform. 20+ coral reef fish species identified from 40TB of underwater video."></picture><picture><source media="(max-width: 1279px) and (prefers-color-scheme: dark)" srcset="assets/card-sleep-phone-dark.svg"><source media="(max-width: 1279px)" srcset="assets/card-sleep-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="assets/card-sleep-dark.svg"><img src="assets/card-sleep-light.svg" width="422" alt="AI TCM Sleep Disorder Diagnosis. HRV data and an LLM, 70% accuracy on 23 cases. Published, 2025 ICEIB."></picture><a href="https://leaseqa-client.vercel.app/"><picture><source media="(max-width: 1279px) and (prefers-color-scheme: dark)" srcset="assets/card-leaseqa-phone-dark.svg"><source media="(max-width: 1279px)" srcset="assets/card-leaseqa-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="assets/card-leaseqa-dark.svg"><img src="assets/card-leaseqa-light.svg" width="422" alt="LeaseQA (Live). Connects people with lease problems directly to attorneys."></picture></a><a href="https://kambaz-next-js-tsungyueh-lai.vercel.app/"><picture><source media="(max-width: 1279px) and (prefers-color-scheme: dark)" srcset="assets/card-kambaz-phone-dark.svg"><source media="(max-width: 1279px)" srcset="assets/card-kambaz-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="assets/card-kambaz-dark.svg"><img src="assets/card-kambaz-light.svg" width="422" alt="Kambaz LMS (Live). Canvas-like learning system: courses, assignments and grading."></picture></a><a href="https://github.com/ericpotter/autheria"><picture><source media="(max-width: 1279px) and (prefers-color-scheme: dark)" srcset="assets/card-autheria-phone-dark.svg"><source media="(max-width: 1279px)" srcset="assets/card-autheria-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="assets/card-autheria-dark.svg"><img src="assets/card-autheria-light.svg" width="422" alt="Autheria - TOEFL Speaking Bot (GitHub). LINE bot for TOEFL speaking practice, with Whisper and Gemini."></picture></a></p>
 
-## Links
+More links: [Kambaz on GitHub](https://github.com/ericpotter/kambaz-next-js-tsungyueh-lai), [Autheria demo video](https://youtube.com/shorts/g5GCZxCHmIs)
 
-- [Website](https://eric.edify.games)
-- [LinkedIn](https://www.linkedin.com/in/tsung-yueh-lai/)
-- [Resume](https://eric.edify.games/Tsung-Yueh_Lai_Resume.pdf)
+## Stats
+
+<p><picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 1011px) and (prefers-color-scheme: dark)" srcset="assets/stats-phone-dark.svg">
+  <source media="(max-width: 600px), (min-width: 768px) and (max-width: 1011px)" srcset="assets/stats-phone-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/stats-dark.svg">
+  <img src="assets/stats-light.svg" width="846" alt="Snapshot, December 2026: 7,521 contributions in the last year; 7,269 commits, 452 pull requests, and 42 repos since 2017; 4,809 work commits, 291 merged of 308 pull requests across 8 repos.">
+</picture></p>
+
+## Stack
+
+<p><picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 1011px) and (prefers-color-scheme: dark)" srcset="assets/stack-phone-dark.svg">
+  <source media="(max-width: 600px), (min-width: 768px) and (max-width: 1011px)" srcset="assets/stack-phone-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/stack-dark.svg">
+  <img src="assets/stack-light.svg" width="846" alt="Stack: TypeScript, Python, Next.js, React, PyTorch, Swift, PostgreSQL.">
+</picture></p>
