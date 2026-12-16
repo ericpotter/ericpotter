@@ -100,17 +100,19 @@ export function heroArt(weeks, mode, size, overlay = '') {
     }
   }
 
-  // Flag: on the busiest week (the latest one if tied). It flies left, so it never leaves the picture.
+  // Flag: on the busiest week (the latest one if tied). Flies left, or right if there is no room on the left.
   const extra = [];
   if (weeks.some(Boolean)) {
     const peak = weeks.lastIndexOf(Math.max(...weeks)), fc = firstCol(peak);
-    const fx = Math.max(0, fc * px - 4 * px);
-    extra.push(sprite(SPRITES.flag, px, { r: '#e4572e', x: t.pole }, fx, (ground - H[fc]) * px - 6 * px));
+    const flyRight = fc < 4;
+    const flag = flyRight ? SPRITES.flag.map((r) => [...r].reverse().join('')) : SPRITES.flag;
+    const fx = flyRight ? fc * px : fc * px - 4 * px;
+    extra.push(sprite(flag, px, { r: '#e4572e', x: t.pole }, fx, (ground - H[fc]) * px - 6 * px));
     // Person: ten weeks before the flag, walking right. On water, move to the next week with land.
     let w = Math.max(0, peak - 10);
     while (!weeks[w]) w += 1;
     const c = firstCol(w), hp = s.heroPx;
-    extra.push(sprite(SPRITES.person, hp, { h: '#2a1c18', s: '#f2c39a', k: '#14233f', b: '#e4572e', r: '#f2a413', n: t.legs }, c * px - 2 * hp, (ground - H[c]) * px - 10 * hp));
+    extra.push(sprite(SPRITES.person, hp, { h: '#2a1c18', s: '#f2c39a', k: '#14233f', b: '#e4572e', r: '#f2a413', n: t.legs }, Math.max(0, c * px - 2 * hp), (ground - H[c]) * px - 10 * hp));
   }
   // Boat: centred in the longest run of empty weeks (the earliest if tied). Left out if the gap is too narrow.
   let best = [0, 0];
