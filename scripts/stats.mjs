@@ -254,6 +254,21 @@ export function renderSvg(stats, themeName, size = 'desktop') {
     `<rect x="${+cx.toFixed(1)}" y="${+cy.toFixed(1)}" width="${cell}" height="${cell}" ` +
     `fill="${color}"/>`;
   const small = phone ? 13 : 14;
+  const monthItems = grid.monthLabels.map(({ col, label }) => {
+    const width = textWidth(label, 'R', 13);
+    return {
+      label,
+      start: phone ? Math.min(x(col), 292 - width) : x(col),
+      top: y(col) - (phone ? 19 : 21),
+      width,
+    };
+  });
+  const visibleMonths = phone
+    ? monthItems.filter((item, i) => {
+        const next = monthItems[i + 1];
+        return !next || next.top !== item.top || next.start - (item.start + item.width) >= 4;
+      })
+    : monthItems;
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`,
@@ -274,10 +289,9 @@ export function renderSvg(stats, themeName, size = 'desktop') {
     text(stats.label, left, phone ? 12 : 13, 'J', phone ? 28 : 36, theme.text),
     text(range, phone ? left : 816 - textWidth(range, 'R', small),
       phone ? 44 : 27, 'R', small, theme.muted),
-    ...grid.monthLabels.map(({ col, label }) => {
-      const start = phone ? Math.min(x(col), 292 - textWidth(label, 'R', 13)) : x(col);
-      return text(label, start, y(col) - (phone ? 19 : 21), 'R', 13, theme.muted);
-    }),
+    ...visibleMonths.map(({ label, start, top }) =>
+      text(label, start, top, 'R', 13, theme.muted),
+    ),
     text(total, left, phone ? 270 : 192, 'M', 14.5, theme.text),
     text('Less', (phone ? 196 : 682) - textWidth('Less', 'R', small),
       phone ? 293 : 192, 'R', small, theme.muted),

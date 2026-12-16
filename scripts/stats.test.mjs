@@ -143,6 +143,17 @@ test('large work totals shrink together with 12px between adjacent values', () =
   assert.ok(svg.includes(text('5', 246, 429, 'J', size, THEMES.light.text)));
 });
 
+test('phone stats card omits an earlier month label when it would overlap the next', () => {
+  const stats = structuredClone(FIXED_STATS);
+  stats.calendar.from = '2025-12-23';
+  const phone = renderSvg(stats, 'light', 'phone');
+  assert.ok(!phone.includes(text('Dec', 20, 73, 'R', 13, THEMES.light.muted)));
+  assert.ok(phone.includes(text('Jan', 40, 73, 'R', 13, THEMES.light.muted)));
+  assert.ok(phone.includes(text('Dec', 250, 173, 'R', 13, THEMES.light.muted)));
+  const desktop = renderSvg(stats, 'light', 'desktop');
+  assert.ok(desktop.includes(text('Dec', 36, 61, 'R', 13, THEMES.light.muted)));
+});
+
 test('editing one daily count regenerates eight images and the README total', t => {
   const dir = mkdtempSync(resolve(tmpdir(), 'profile-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
