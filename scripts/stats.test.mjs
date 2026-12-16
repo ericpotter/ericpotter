@@ -171,6 +171,7 @@ test('editing one daily count regenerates eight images and the README total', t 
   }
   const before = generate();
   stats.calendar.counts[0] = 1000;
+  stats.all.contributionsLastYear += 1000;
   const after = generate();
   assert.ok(after.every((svg, i) => svg !== before[i]));
   const matches = readFileSync(resolve(dir, 'README.md'), 'utf8').match(/1,560 contributions/g);
@@ -322,6 +323,31 @@ test('generateAll throws without modifying existing SVGs when README has no stat
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }
+});
+
+test('generateAll throws without writing files when contributionsLastYear differs from daily sum', t => {
+  const tempDir = mkdtempSync(resolve(tmpdir(), 'stats-mismatch-'));
+  t.after(() => rmSync(tempDir, { recursive: true, force: true }));
+  const assetsDir = resolve(tempDir, 'assets');
+  mkdirSync(assetsDir, { recursive: true });
+  const lightPath = resolve(assetsDir, 'stats-light.svg');
+  const darkPath = resolve(assetsDir, 'stats-dark.svg');
+  const readmePath = resolve(tempDir, 'README.md');
+  const initialReadme =
+    '<img src="assets/stats-light.svg" alt="existing" />' +
+    '<img src="assets/stats-dark.svg" alt="existing" />';
+  writeFileSync(lightPath, '<svg>existing-light</svg>', 'utf8');
+  writeFileSync(darkPath, '<svg>existing-dark</svg>', 'utf8');
+  writeFileSync(readmePath, initialReadme, 'utf8');
+
+  const mismatch = structuredClone(FIXED_STATS);
+  mismatch.all.contributionsLastYear = 9999;
+  writeFileSync(resolve(tempDir, 'stats.json'), JSON.stringify(mismatch), 'utf8');
+
+  assert.throws(() => generateAll(tempDir), /contributionsLastYear.*9999.*560/);
+  assert.equal(readFileSync(lightPath, 'utf8'), '<svg>existing-light</svg>');
+  assert.equal(readFileSync(darkPath, 'utf8'), '<svg>existing-dark</svg>');
+  assert.equal(readFileSync(readmePath, 'utf8'), initialReadme);
 });
 
 test('live stats.json satisfies snapshot invariants and matches generated outputs', () => {

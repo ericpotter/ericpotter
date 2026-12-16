@@ -318,8 +318,13 @@ export function generateAll(rootDir = resolve(dirname(fileURLToPath(import.meta.
 
   const stats = JSON.parse(readFileSync(statsPath, 'utf8'));
   const readme = readFileSync(readmePath, 'utf8');
-  // A daily edit must update the visible total and the accessible summary together.
-  stats.all.contributionsLastYear = stats.calendar.counts.reduce((sum, n) => sum + n, 0);
+  const countSum = stats.calendar.counts.reduce((sum, n) => sum + n, 0);
+  if (stats.all.contributionsLastYear !== countSum) {
+    throw new Error(
+      `stats.all.contributionsLastYear (${stats.all.contributionsLastYear}) does not match ` +
+        `sum of calendar.counts (${countSum})`,
+    );
+  }
   const updatedReadme = updateReadmeAlt(readme, stats);
   const files = new Map();
   for (const mode of Object.keys(THEMES)) {
