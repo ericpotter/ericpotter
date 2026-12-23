@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 
-const SCRIPTS_DIR = dirname(fileURLToPath(import.meta.url));
-const README = '<img src="assets/stats-light.svg" alt=""><img src="assets/stats-dark.svg" alt="">';
+const SCRIPT = resolve(import.meta.dirname, 'update-stats.mjs');
 const SAVED = {
   snapshot: '2026-12-15',
   label: 'Snapshot, December 2026',
@@ -16,8 +14,10 @@ const SAVED = {
   calendar: { from: '2026-12-14', counts: [5, 9] },
 };
 
-function countsFile(lastDay, all, work, days = {}) {
-  const file = { takenAt: `${lastDay}T21:30:30+00:00`, totals: { all, work }, days: {} };
+function countsFile(lastDay, all, work, days = {}, workAccess = true) {
+  const file = {
+    takenAt: `${lastDay}T21:30:30+00:00`, workAccess, totals: { all, work }, days: {},
+  };
   for (let ms = Date.UTC(2017, 0, 1); ms <= Date.parse(lastDay); ms += 86_400_000) {
     const date = new Date(ms).toISOString().slice(0, 10);
     file.days[date] = days[date] ?? 0;
@@ -32,14 +32,12 @@ const FINAL = countsFile('2026-12-18', totals(130, 40, 35), totals(70, 25, 22), 
   '2026-12-14': 4, '2026-12-15': 12, '2026-12-18': 3,
 });
 
-// Runs the real command in a copy of the repo's scripts.
+// Runs the real command on a data folder.
 function setup(t) {
   const dir = mkdtempSync(resolve(tmpdir(), 'update-stats-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  cpSync(SCRIPTS_DIR, resolve(dir, 'scripts'), { recursive: true });
-  writeFileSync(resolve(dir, 'README.md'), README);
   writeFileSync(resolve(dir, 'stats.json'), JSON.stringify(SAVED));
-  const command = (...args) => spawnSync(process.execPath, ['scripts/update-stats.mjs', ...args],
+  const command = (...args) => spawnSync(process.execPath, [SCRIPT, ...args],
     { cwd: dir, encoding: 'utf8' });
   return {
     dir,
@@ -47,11 +45,11 @@ function setup(t) {
     update(input) {
       writeFileSync(resolve(dir, 'counts.json'),
         typeof input === 'string' ? input : JSON.stringify(input));
-      return command('counts.json');
+      return command('counts.json', '.');
     },
     stats: () => JSON.parse(readFileSync(resolve(dir, 'stats.json'), 'utf8')),
     files: () => Object.fromEntries(readdirSync(dir, { recursive: true })
-      .filter(path => /\.(svg|md)$|stats\.json$/.test(path))
+      .filter(path => /\.svg$|stats\.json$/.test(path))
       .map(path => [path, readFileSync(resolve(dir, path), 'utf8')])),
   };
 }
@@ -79,18 +77,43 @@ test('the command saves every day, redraws eight images, and is a no-op the seco
   const first = repo.files();
   const images = Object.keys(first).filter(path => /^assets.(hero|stats)-/.test(path));
   assert.equal(images.length, 8);
-  const alts = first['README.md'].match(/22 contributions in the last year; 130 commits/g);
-  assert.equal(alts?.length, 2);
+  const titled = images.filter(path =>
+    first[path].includes('22 contributions in the last year; 130 commits'));
+  assert.equal(titled.length, 4);
 
   succeeds(repo.update(FINAL));
   assert.deepEqual(repo.files(), first);
 });
 
-test('lower counts never reduce a saved day or total', t => {
+test('a read lower than the record is refused while the work membership is there', t => {
   const repo = setup(t);
   succeeds(repo.update(FINAL));
   const saved = repo.files();
-  succeeds(repo.update(countsFile('2026-12-18', totals(3, 2, 1), totals(2, 1, 1))));
+  const { days } = FINAL;
+  const cases = [
+    [totals(129, 40, 35), totals(70, 25, 22), days, true, /Non-work commits fell from 60 to 59/],
+    [totals(130, 39, 35), totals(70, 25, 22), days, true, /Non-work pullRequests fell/],
+    [totals(130, 40, 35), totals(69, 25, 22), days, true, /Work commits fell from 70 to 69/],
+    [totals(130, 40, 35), totals(70, 24, 22), days, true, /Work pullRequests fell/],
+    [totals(130, 40, 35), totals(70, 25, 21), days, true, /Work pullRequestsMerged fell/],
+    [totals(130, 40, 35), totals(70, 25, 22), { ...days, '2025-12-18': 900 }, true, /Saved days/],
+    // Losing work access does not excuse lower non-work counts.
+    [totals(59, 15, 13), totals(0, 0, 0), {}, false, /Non-work commits fell from 60 to 59/],
+  ];
+  for (const [all, work, readDays, access, error] of cases) {
+    const result = repo.update(countsFile('2026-12-18', all, work, readDays, access));
+    assert.equal(result.status, 1, String(error));
+    assert.match(result.stderr, error);
+    assert.deepEqual(repo.files(), saved);
+  }
+});
+
+test('a few contributions gone from past days are accepted and lower nothing', t => {
+  const repo = setup(t);
+  succeeds(repo.update(FINAL));
+  const saved = repo.files();
+  const days = { ...FINAL.days, '2025-12-18': 997, '2026-12-15': 11 };
+  succeeds(repo.update(countsFile('2026-12-18', FINAL.totals.all, FINAL.totals.work, days)));
   assert.deepEqual(repo.files(), saved);
 });
 
@@ -101,7 +124,7 @@ test('losing Waterside access keeps work totals while new non-work still raises 
     const saved = repo.stats();
     // Non-work was 60 commits and 15 pull requests. It is now 67 and 17.
     const all = totals(work.commits + 67, work.pullRequests + 17, work.pullRequestsMerged + 15);
-    succeeds(repo.update(countsFile('2027-02-01', all, work, { '2027-02-01': 7 })));
+    succeeds(repo.update(countsFile('2027-02-01', all, work, { '2027-02-01': 7 }, false)));
     const stats = repo.stats();
     assert.deepEqual(stats.work, saved.work);
     assert.equal(stats.all.commits, 70 + 67);
@@ -115,7 +138,8 @@ test('losing Waterside access keeps work totals while new non-work still raises 
 test('a later file raises the work totals', t => {
   const repo = setup(t);
   succeeds(repo.update(FINAL));
-  succeeds(repo.update(countsFile('2026-12-20', totals(135, 42, 38), totals(74, 27, 25))));
+  succeeds(repo.update(
+    countsFile('2026-12-20', totals(135, 42, 38), totals(74, 27, 25), FINAL.days)));
   const stats = repo.stats();
   assert.deepEqual(stats.work, { commits: 74, pullRequestsMerged: 25, pullRequests: 27, repos: 8 });
   assert.equal(stats.all.commits, 135);
@@ -134,6 +158,7 @@ test('missing, partial or invalid input fails with a clear error and writes noth
     ['cut off', JSON.stringify(FINAL).slice(0, -20), /counts\.json/],
     ['null', 'null', /totals/],
     ['no totals', edited(f => delete f.totals), /totals/],
+    ['no access answer', edited(f => delete f.workAccess), /workAccess/],
     ['no work', edited(f => delete f.totals.work), /totals\.work\.commits/],
     ['no merged', edited(f => delete f.totals.work.pullRequestsMerged), /pullRequestsMerged/],
     ['text total', edited(f => { f.totals.all.commits = '130'; }), /totals\.all\.commits/],
@@ -157,20 +182,10 @@ test('missing, partial or invalid input fails with a clear error and writes noth
     assert.match(result.stderr, error, name);
     assert.deepEqual(repo.files(), before, name);
   }
-  for (const [args, error] of [[[], /Usage/], [['nope.json'], /nope\.json/]]) {
+  for (const [args, error] of [[[], /Usage/], [['counts.json'], /Usage/], [['nope.json', '.'], /nope\.json/]]) {
     const result = repo.command(...args);
     assert.equal(result.status, 1);
     assert.match(result.stderr, error);
     assert.deepEqual(repo.files(), before);
   }
-});
-
-test('a README the images cannot be written to leaves stats.json untouched', t => {
-  const repo = setup(t);
-  writeFileSync(resolve(repo.dir, 'README.md'), 'no images');
-  const before = repo.files();
-  const result = repo.update(FINAL);
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /found 0/);
-  assert.deepEqual(repo.files(), before);
 });

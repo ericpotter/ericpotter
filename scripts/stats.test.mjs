@@ -10,18 +10,14 @@ import {
   formatAltText,
   generateAll,
   getLevel,
-  latestYear,
   renderHero,
   renderSvg,
-  updateReadmeAlt,
 } from './stats.mjs';
 
 import { heroArt, weekTotals } from './hero-art.mjs';
 import { text, textWidth } from './text.mjs';
 
 const ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const savedStats = JSON.parse(readFileSync(resolve(ROOT_DIR, 'stats.json'), 'utf8'));
-const liveStats = { ...savedStats, calendar: latestYear(savedStats.calendar) };
 
 const FIXED_COUNTS = Array.from({ length: 365 }, (_, index) => {
   if (index === 0) return 0;
@@ -188,17 +184,12 @@ test('phone stats card omits an earlier month label when it would overlap the ne
   assert.ok(desktop.includes(text('Dec', 36, 61, 'R', 13, THEMES.light.muted)));
 });
 
-test('editing one daily count regenerates eight images and the README total', t => {
+test('editing one daily count regenerates eight images', t => {
   const dir = mkdtempSync(resolve(tmpdir(), 'profile-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  writeFileSync(
-    resolve(dir, 'README.md'),
-    '<img src="assets/stats-light.svg" alt=""><img src="assets/stats-dark.svg" alt="">',
-  );
   const stats = structuredClone(FIXED_STATS);
   function generate() {
-    writeFileSync(resolve(dir, 'stats.json'), JSON.stringify(stats));
-    generateAll(dir);
+    generateAll(dir, stats);
     return ['hero', 'stats'].flatMap(name =>
       ['light', 'dark', 'phone-light', 'phone-dark'].map(suffix =>
         readFileSync(resolve(dir, 'assets', `${name}-${suffix}.svg`), 'utf8')));
@@ -208,8 +199,7 @@ test('editing one daily count regenerates eight images and the README total', t 
   stats.all.contributionsLastYear += 1000;
   const after = generate();
   assert.ok(after.every((svg, i) => svg !== before[i]));
-  const matches = readFileSync(resolve(dir, 'README.md'), 'utf8').match(/1,560 contributions/g);
-  assert.equal(matches?.length, 2);
+  assert.ok(after.slice(4).every(svg => svg.includes('1,560 contributions')));
 });
 
 test('formatAltText builds expected summary for fixed input', () => {
@@ -221,144 +211,6 @@ test('formatAltText builds expected summary for fixed input', () => {
   );
 });
 
-test('updateReadmeAlt rewrites light and dark alt attributes, escapes HTML, and rejects bad counts', () => {
-  const sampleReadme =
-    '<picture>\n  <img\n    alt="stale"\n    src="assets/stats-light.svg"\n  />\n</picture>\n' +
-    '<picture>\n  <img\n    alt="stale"\n    src="assets/stats-dark.svg"\n  />\n</picture>\n';
-  const specialStats = { ...FIXED_STATS, label: `A & B <"test"> '26` };
-  const updated = updateReadmeAlt(sampleReadme, specialStats);
-  const expectedEscaped =
-    'A &amp; B &lt;&quot;test&quot;&gt; &apos;26: ' +
-    '560 contributions in the last year; ' +
-    '1,234 commits, 56 pull requests, and 12 repos since 2020; ' +
-    '789 work commits, 34 merged of 40 pull requests across 5 repos.';
-
-  assert.equal(
-    updated,
-    `<picture>\n  <img\n    alt="${expectedEscaped}"\n    src="assets/stats-light.svg"\n  />\n</picture>\n` +
-      `<picture>\n  <img\n    alt="${expectedEscaped}"\n    src="assets/stats-dark.svg"\n  />\n</picture>\n`,
-  );
-  assert.throws(() => updateReadmeAlt('<img src="a.svg" />', FIXED_STATS), /found 0/);
-  assert.throws(
-    () => updateReadmeAlt('<img src="assets/stats-light.svg" alt="a" />', FIXED_STATS),
-    /found 0/,
-  );
-  assert.throws(
-    () => updateReadmeAlt('<img src="assets/stats-dark.svg" alt="a" />', FIXED_STATS),
-    /found 0/,
-  );
-  assert.throws(
-    () => updateReadmeAlt('<img alt="a" /><img alt="b" />', FIXED_STATS),
-    /found 0/,
-  );
-  assert.throws(
-    () =>
-      updateReadmeAlt(
-        '<img src="assets/stats-light.svg" alt="a" /><img src="assets/stats-light.svg" alt="b" />' +
-          '<img src="assets/stats-dark.svg" alt="c" />',
-        FIXED_STATS,
-      ),
-    /found 2/,
-  );
-  assert.throws(
-    () =>
-      updateReadmeAlt(
-        '<img src="assets/stats-light.svg" alt="a" />' +
-          '<img src="assets/stats-dark.svg" alt="b" /><img src="assets/stats-dark.svg" alt="c" />',
-        FIXED_STATS,
-      ),
-    /found 2/,
-  );
-  assert.throws(
-    () =>
-      updateReadmeAlt(
-        '<img src="assets/stats-light.svg" /><img src="assets/stats-dark.svg" alt="b" />',
-        FIXED_STATS,
-      ),
-    /found 0/,
-  );
-  assert.throws(
-    () =>
-      updateReadmeAlt(
-        '<img src="assets/stats-light.svg" alt=\'stale\' /><img src="assets/stats-dark.svg" alt="b" />',
-        FIXED_STATS,
-      ),
-    /double-quoted/,
-  );
-  assert.throws(
-    () =>
-      updateReadmeAlt(
-        '<img src="assets/stats-light.svg" alt="a" /><img src="assets/stats-dark.svg" alt=\'stale\' />',
-        FIXED_STATS,
-      ),
-    /double-quoted/,
-  );
-  assert.throws(
-    () =>
-      updateReadmeAlt(
-        '<img src="assets/stats-light.svg" alt="first" alt="second" />' +
-          '<img src="assets/stats-dark.svg" alt="b" />',
-        FIXED_STATS,
-      ),
-    /found 2/,
-  );
-});
-
-test('updateReadmeAlt leaves unrelated images untouched and accepts HTML attribute forms', () => {
-  const expectedAlt = formatAltText(FIXED_STATS);
-  const withOtherImages =
-    '<img alt="badge" src="badge.svg" />\n' +
-    '<img src="no-alt.svg" />\n' +
-    '<img src="assets/stats-light.svg" alt="stale" />\n' +
-    '<img src="assets/stats-dark.svg" alt="stale" />\n';
-
-  assert.equal(
-    updateReadmeAlt(withOtherImages, FIXED_STATS),
-    '<img alt="badge" src="badge.svg" />\n' +
-      '<img src="no-alt.svg" />\n' +
-      `<img src="assets/stats-light.svg" alt="${expectedAlt}" />\n` +
-      `<img src="assets/stats-dark.svg" alt="${expectedAlt}" />\n`,
-  );
-
-  const spacedAndSrcFirst =
-    '<img src = "assets/stats-light.svg" alt = "stale" />' +
-    '<img src = "assets/stats-dark.svg" alt = "stale" />';
-  assert.equal(
-    updateReadmeAlt(spacedAndSrcFirst, FIXED_STATS),
-    `<img src = "assets/stats-light.svg" alt = "${expectedAlt}" />` +
-      `<img src = "assets/stats-dark.svg" alt = "${expectedAlt}" />`,
-  );
-
-  const spacedAndAltFirst =
-    '<img alt = "stale" src = "assets/stats-dark.svg" />' +
-    '<img alt = "stale" src = "assets/stats-light.svg" />';
-  assert.equal(
-    updateReadmeAlt(spacedAndAltFirst, FIXED_STATS),
-    `<img alt = "${expectedAlt}" src = "assets/stats-dark.svg" />` +
-      `<img alt = "${expectedAlt}" src = "assets/stats-light.svg" />`,
-  );
-});
-
-test('generateAll throws without modifying existing SVGs when README has no stats image', () => {
-  const tempDir = mkdtempSync(resolve(tmpdir(), 'stats-test-'));
-  try {
-    const assetsDir = resolve(tempDir, 'assets');
-    mkdirSync(assetsDir, { recursive: true });
-    const lightPath = resolve(assetsDir, 'stats-light.svg');
-    const darkPath = resolve(assetsDir, 'stats-dark.svg');
-    writeFileSync(lightPath, '<svg>existing-light</svg>', 'utf8');
-    writeFileSync(darkPath, '<svg>existing-dark</svg>', 'utf8');
-    writeFileSync(resolve(tempDir, 'stats.json'), JSON.stringify(FIXED_STATS), 'utf8');
-    writeFileSync(resolve(tempDir, 'README.md'), '<img alt="other" src="other.svg" />\n', 'utf8');
-
-    assert.throws(() => generateAll(tempDir), /found 0/);
-    assert.equal(readFileSync(lightPath, 'utf8'), '<svg>existing-light</svg>');
-    assert.equal(readFileSync(darkPath, 'utf8'), '<svg>existing-dark</svg>');
-  } finally {
-    rmSync(tempDir, { recursive: true, force: true });
-  }
-});
-
 test('generateAll throws without writing files when contributionsLastYear differs from daily sum', t => {
   const tempDir = mkdtempSync(resolve(tmpdir(), 'stats-mismatch-'));
   t.after(() => rmSync(tempDir, { recursive: true, force: true }));
@@ -366,51 +218,35 @@ test('generateAll throws without writing files when contributionsLastYear differ
   mkdirSync(assetsDir, { recursive: true });
   const lightPath = resolve(assetsDir, 'stats-light.svg');
   const darkPath = resolve(assetsDir, 'stats-dark.svg');
-  const readmePath = resolve(tempDir, 'README.md');
-  const initialReadme =
-    '<img src="assets/stats-light.svg" alt="existing" />' +
-    '<img src="assets/stats-dark.svg" alt="existing" />';
   writeFileSync(lightPath, '<svg>existing-light</svg>', 'utf8');
   writeFileSync(darkPath, '<svg>existing-dark</svg>', 'utf8');
-  writeFileSync(readmePath, initialReadme, 'utf8');
 
   const mismatch = structuredClone(FIXED_STATS);
   mismatch.all.contributionsLastYear = 9999;
-  writeFileSync(resolve(tempDir, 'stats.json'), JSON.stringify(mismatch), 'utf8');
 
-  assert.throws(() => generateAll(tempDir), /contributionsLastYear.*9999.*560/);
+  assert.throws(() => generateAll(tempDir, mismatch), /contributionsLastYear.*9999.*560/);
   assert.equal(readFileSync(lightPath, 'utf8'), '<svg>existing-light</svg>');
   assert.equal(readFileSync(darkPath, 'utf8'), '<svg>existing-dark</svg>');
-  assert.equal(readFileSync(readmePath, 'utf8'), initialReadme);
 });
 
-test('live stats.json satisfies snapshot invariants and matches generated outputs', () => {
-  const total = liveStats.calendar.counts.reduce((sum, count) => sum + count, 0);
-  assert.equal(total, liveStats.all.contributionsLastYear);
-
-  const grid = buildCalendarGrid(liveStats.calendar.from, liveStats.calendar.counts);
-  assert.equal(grid.toDate, liveStats.snapshot);
-  assert.equal(grid.cells.length, 365);
-  assert.equal(savedStats.calendar.from, '2017-01-01');
-
-  for (const theme of ['light', 'dark']) {
-    for (const size of ['desktop', 'phone']) {
-      const suffix = size === 'phone' ? `phone-${theme}` : theme;
-      const read = name => readFileSync(resolve(ROOT_DIR, 'assets', `${name}-${suffix}.svg`), 'utf8');
-      assert.equal(read('stats'), renderSvg(liveStats, theme, size));
-      assert.equal(read('hero'), renderHero(liveStats.calendar, theme, size));
-    }
-  }
-
+test('README loads the eight live images from the data branch and the rest from main', () => {
   const readme = readFileSync(resolve(ROOT_DIR, 'README.md'), 'utf8');
   assert.doesNotMatch(readme, /prefers-color-scheme/);
-  assert.equal(updateReadmeAlt(readme, liveStats), readme);
 
-  const assetPaths = readme.match(/assets\/[^\s"'>]+/g) ?? [];
-  assert.ok(assetPaths.length > 0);
-  for (const assetPath of assetPaths) {
-    assert.ok(existsSync(resolve(ROOT_DIR, assetPath)), `missing ${assetPath}`);
+  const branch =
+    'https://raw.githubusercontent.com/ericpotter/ericpotter/refs/heads/chore/card-data/assets/';
+  const sources = [...readme.matchAll(/ (?:src|srcset)="([^"]*)"/g)].map(match => match[1]);
+  const live = sources.filter(source => /(hero|stats)-/.test(source));
+  assert.deepEqual(live, ['hero', 'stats'].flatMap(name =>
+    ['phone-light', 'light', 'phone-dark', 'dark'].map(suffix => `${branch}${name}-${suffix}.svg`)));
+  for (const source of sources.filter(path => !live.includes(path))) {
+    assert.ok(existsSync(resolve(ROOT_DIR, source)), `missing ${source}`);
   }
+
+  // The images change daily, so numbers in their alt text would go stale.
+  const alts = [...readme.matchAll(/(?:hero|stats)-(?:light|dark)\.svg"[^>]* alt="([^"]*)"/g)];
+  assert.equal(alts.length, 4);
+  for (const [, alt] of alts) assert.doesNotMatch(alt, /\d/);
 
   const modeLinks = [...readme.matchAll(/<a\s+[^>]*href="([^"]*#gh-(light|dark)-mode-only)"[^>]*>([\s\S]*?)<\/a>/g)];
   assert.equal(modeLinks.length, 22);
