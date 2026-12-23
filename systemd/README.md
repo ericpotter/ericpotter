@@ -24,7 +24,14 @@ Needs Node 22, `git`, a signed-in `gh` and the `orca` CLI. Run as the user that 
    echo "CARD_ALERT_AUTOMATION=<automation id>" > ~/.config/profile-card.env
    ```
 
-3. Give the job its own checkout of `main` and turn on the timer:
+3. If `chore/card-data` does not exist yet, create it before `stats.json` leaves `main`, because the
+   first run starts from that record. From a checkout of the setup pull request's branch:
+
+   ```sh
+   CARD_ALERT_AUTOMATION=<automation id> node scripts/update-card.mjs
+   ```
+
+4. Give the job its own checkout of `main` and turn on the timer:
 
    ```sh
    git clone https://github.com/ericpotter/ericpotter.git ~/.local/share/profile-card
@@ -33,7 +40,7 @@ Needs Node 22, `git`, a signed-in `gh` and the `orca` CLI. Run as the user that 
    systemctl --user enable --now profile-card.timer
    ```
 
-4. Check it:
+5. Check it:
 
    ```sh
    systemctl --user start profile-card.service
