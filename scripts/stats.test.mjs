@@ -10,6 +10,7 @@ import {
   formatAltText,
   generateAll,
   getLevel,
+  latestYear,
   renderHero,
   renderSvg,
   updateReadmeAlt,
@@ -19,7 +20,8 @@ import { heroArt, weekTotals } from './hero-art.mjs';
 import { text, textWidth } from './text.mjs';
 
 const ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const liveStats = JSON.parse(readFileSync(resolve(ROOT_DIR, 'stats.json'), 'utf8'));
+const savedStats = JSON.parse(readFileSync(resolve(ROOT_DIR, 'stats.json'), 'utf8'));
+const liveStats = { ...savedStats, calendar: latestYear(savedStats.calendar) };
 
 const FIXED_COUNTS = Array.from({ length: 365 }, (_, index) => {
   if (index === 0) return 0;
@@ -388,6 +390,8 @@ test('live stats.json satisfies snapshot invariants and matches generated output
 
   const grid = buildCalendarGrid(liveStats.calendar.from, liveStats.calendar.counts);
   assert.equal(grid.toDate, liveStats.snapshot);
+  assert.equal(grid.cells.length, 365);
+  assert.equal(savedStats.calendar.from, '2017-01-01');
 
   for (const theme of ['light', 'dark']) {
     for (const size of ['desktop', 'phone']) {
