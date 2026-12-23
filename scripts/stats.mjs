@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { heroArt, weekTotals } from './hero-art.mjs';
 import { text, textWidth } from './text.mjs';
 
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 const MONTH_NAMES = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
@@ -51,6 +51,15 @@ export function parseUtcDate(isoDate) {
 
 export function formatUtcDate(ms) {
   return new Date(ms).toISOString().slice(0, 10);
+}
+
+// stats.json keeps every day; the images draw only the last 365.
+export function latestYear({ from, counts }) {
+  const skipped = Math.max(0, counts.length - 365);
+  return {
+    from: formatUtcDate(parseUtcDate(from) + skipped * DAY_MS),
+    counts: counts.slice(skipped),
+  };
 }
 
 export function buildCalendarGrid(fromIso, counts) {
@@ -203,7 +212,7 @@ export function updateReadmeAlt(readme, stats) {
   return result + readme.slice(cursor);
 }
 
-const monthYear = new Intl.DateTimeFormat('en-US', {
+export const monthYear = new Intl.DateTimeFormat('en-US', {
   month: 'long', year: 'numeric', timeZone: 'UTC',
 });
 
@@ -311,18 +320,20 @@ export function renderSvg(stats, themeName, size = 'desktop') {
   ].join('\n');
 }
 
-export function generateAll(rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')) {
-  const statsPath = resolve(rootDir, 'stats.json');
+export function generateAll(
+  rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..'),
+  saved = JSON.parse(readFileSync(resolve(rootDir, 'stats.json'), 'utf8')),
+) {
   const assetsDir = resolve(rootDir, 'assets');
   const readmePath = resolve(rootDir, 'README.md');
 
-  const stats = JSON.parse(readFileSync(statsPath, 'utf8'));
+  const stats = { ...saved, calendar: latestYear(saved.calendar) };
   const readme = readFileSync(readmePath, 'utf8');
   const countSum = stats.calendar.counts.reduce((sum, n) => sum + n, 0);
   if (stats.all.contributionsLastYear !== countSum) {
     throw new Error(
       `stats.all.contributionsLastYear (${stats.all.contributionsLastYear}) does not match ` +
-        `sum of calendar.counts (${countSum})`,
+        `sum of the latest year in calendar.counts (${countSum})`,
     );
   }
   const updatedReadme = updateReadmeAlt(readme, stats);
