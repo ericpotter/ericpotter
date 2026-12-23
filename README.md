@@ -10,7 +10,7 @@ More links: [Kambaz on GitHub](https://github.com/ericpotter/kambaz-next-js-tsun
 
 ## Stats
 
-<p><a href="#gh-light-mode-only"><picture><source media="(max-width: 600px), (min-width: 768px) and (max-width: 1011px)" srcset="assets/stats-phone-light.svg"><img src="assets/stats-light.svg" width="846" alt="Snapshot, December 2026: 7,521 contributions in the last year; 7,269 commits, 452 pull requests, and 42 repos since 2017; 4,809 work commits, 291 merged of 308 pull requests across 8 repos."></picture></a><a href="#gh-dark-mode-only"><picture><source media="(max-width: 600px), (min-width: 768px) and (max-width: 1011px)" srcset="assets/stats-phone-dark.svg"><img src="assets/stats-dark.svg" width="846" alt="Snapshot, December 2026: 7,521 contributions in the last year; 7,269 commits, 452 pull requests, and 42 repos since 2017; 4,809 work commits, 291 merged of 308 pull requests across 8 repos."></picture></a></p>
+<p><a href="#gh-light-mode-only"><picture><source media="(max-width: 600px), (min-width: 768px) and (max-width: 1011px)" srcset="assets/stats-phone-light.svg"><img src="assets/stats-light.svg" width="846" alt="Snapshot, December 2026: 8,047 contributions in the last year; 7,665 commits, 495 pull requests, and 42 repos since 2017; 5,057 work commits, 308 merged of 324 pull requests across 8 repos."></picture></a><a href="#gh-dark-mode-only"><picture><source media="(max-width: 600px), (min-width: 768px) and (max-width: 1011px)" srcset="assets/stats-phone-dark.svg"><img src="assets/stats-dark.svg" width="846" alt="Snapshot, December 2026: 8,047 contributions in the last year; 7,665 commits, 495 pull requests, and 42 repos since 2017; 5,057 work commits, 308 merged of 324 pull requests across 8 repos."></picture></a></p>
 
 ## Stack
 
