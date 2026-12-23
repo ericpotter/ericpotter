@@ -1,6 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
 
 import { heroArt, weekTotals } from './hero-art.mjs';
 import { text, textWidth } from './text.mjs';
@@ -137,81 +136,6 @@ export function formatAltText(stats) {
   );
 }
 
-const STATS_IMAGE_SRCS = ['assets/stats-light.svg', 'assets/stats-dark.svg'];
-const IMG_TAG_RE = /<img(?=\s|\/?>)(?:"[^"]*"|'[^']*'|[^>"'])*>/gi;
-const ATTR_RE =
-  /\s*([a-zA-Z_:][\w:.-]*)(?:(\s*=\s*")([^"]*)"|(?:\s*=\s*(?:'([^']*)'|([^\s"'=<>`]+))))?/g;
-
-function parseImgAttributes(tag, tagStart) {
-  const openLen = 4;
-  const closeMatch = tag.match(/\s*\/?>$/);
-  const body = tag.slice(openLen, tag.length - closeMatch[0].length);
-  const bodyOffset = tagStart + openLen;
-
-  const srcs = [];
-  const alts = [];
-  for (const match of body.matchAll(ATTR_RE)) {
-    const name = match[1].toLowerCase();
-    if (name === 'src') {
-      srcs.push(match[3] ?? match[4] ?? match[5] ?? '');
-    } else if (name === 'alt') {
-      if (match[2] !== undefined) {
-        const valueEnd = bodyOffset + match.index + match[0].length - 1;
-        const valueStart = valueEnd - match[3].length;
-        alts.push({ valueStart, valueEnd });
-      } else {
-        alts.push({ valueStart: null, valueEnd: null });
-      }
-    }
-  }
-  return { srcs, alts };
-}
-
-export function updateReadmeAlt(readme, stats) {
-  const bySrc = new Map(STATS_IMAGE_SRCS.map(src => [src, []]));
-
-  for (const match of readme.matchAll(IMG_TAG_RE)) {
-    const { srcs, alts } = parseImgAttributes(match[0], match.index);
-    if (srcs.length === 1 && bySrc.has(srcs[0])) {
-      bySrc.get(srcs[0]).push(alts);
-    }
-  }
-
-  const replacements = [];
-  for (const [targetSrc, foundTags] of bySrc) {
-    if (foundTags.length !== 1) {
-      throw new Error(
-        `Expected exactly 1 img tag with src="${targetSrc}" in README.md, ` +
-          `found ${foundTags.length}`,
-      );
-    }
-    const [alts] = foundTags;
-    if (alts.length !== 1) {
-      throw new Error(
-        `Expected exactly 1 double-quoted alt attribute on ${targetSrc} img tag in README.md, ` +
-          `found ${alts.length}`,
-      );
-    }
-    const [{ valueStart, valueEnd }] = alts;
-    if (valueStart === null) {
-      throw new Error(
-        `Expected a double-quoted alt attribute on ${targetSrc} img tag in README.md`,
-      );
-    }
-    replacements.push({ valueStart, valueEnd });
-  }
-
-  replacements.sort((a, b) => a.valueStart - b.valueStart);
-  const escaped = escapeXml(formatAltText(stats));
-  let result = '';
-  let cursor = 0;
-  for (const { valueStart, valueEnd } of replacements) {
-    result += readme.slice(cursor, valueStart) + escaped;
-    cursor = valueEnd;
-  }
-  return result + readme.slice(cursor);
-}
-
 export const monthYear = new Intl.DateTimeFormat('en-US', {
   month: 'long', year: 'numeric', timeZone: 'UTC',
 });
@@ -320,15 +244,9 @@ export function renderSvg(stats, themeName, size = 'desktop') {
   ].join('\n');
 }
 
-export function generateAll(
-  rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..'),
-  saved = JSON.parse(readFileSync(resolve(rootDir, 'stats.json'), 'utf8')),
-) {
+export function generateAll(rootDir, saved) {
   const assetsDir = resolve(rootDir, 'assets');
-  const readmePath = resolve(rootDir, 'README.md');
-
   const stats = { ...saved, calendar: latestYear(saved.calendar) };
-  const readme = readFileSync(readmePath, 'utf8');
   const countSum = stats.calendar.counts.reduce((sum, n) => sum + n, 0);
   if (stats.all.contributionsLastYear !== countSum) {
     throw new Error(
@@ -336,7 +254,6 @@ export function generateAll(
         `sum of the latest year in calendar.counts (${countSum})`,
     );
   }
-  const updatedReadme = updateReadmeAlt(readme, stats);
   const files = new Map();
   for (const mode of Object.keys(THEMES)) {
     for (const size of ['desktop', 'phone']) {
@@ -348,11 +265,4 @@ export function generateAll(
 
   mkdirSync(assetsDir, { recursive: true });
   for (const [name, svg] of files) writeFileSync(resolve(assetsDir, name), svg);
-  if (updatedReadme !== readme) {
-    writeFileSync(readmePath, updatedReadme, 'utf8');
-  }
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  generateAll();
 }

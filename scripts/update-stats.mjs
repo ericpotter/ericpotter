@@ -1,17 +1,18 @@
-// Merges a counts file into stats.json, then redraws the images and README alt text.
-// Usage: node scripts/update-stats.mjs <counts.json>
+// Merges a counts file into the data folder's stats.json, then redraws its images.
+// Usage: node scripts/update-stats.mjs <counts.json> <data folder>
 // Saved numbers only go up, so work totals stay frozen once a file can no longer see them.
 import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 import {
   DAY_MS, formatUtcDate, generateAll, latestYear, monthYear, parseUtcDate,
 } from './stats.mjs';
 
-const STATS_URL = new URL('../stats.json', import.meta.url);
+// GitHub lowers some past days by a few (7 of 8,375 in one week), so only a real drop is an error.
+const MAX_DAYS_DROP = 0.05;
 const TOTAL_KEYS = ['commits', 'pullRequests', 'pullRequestsMerged'];
 
 function readCounts(path) {
-  if (!path) throw new Error('Usage: node scripts/update-stats.mjs <counts.json>');
   try {
     return JSON.parse(readFileSync(path, 'utf8'));
   } catch (error) {
@@ -62,13 +63,32 @@ function readDays({ takenAt, days }, from, savedTo) {
   return dates.map(date => days[date]);
 }
 
+// Lower work counts are normal only when GitHub says the work membership is gone.
+function checkNotLower(stats, { workAccess, totals: { all, work } }, savedDays, readDays) {
+  if (typeof workAccess !== 'boolean') throw new Error('workAccess must be true or false');
+  const requireNotLower = (name, read, saved) => {
+    if (read < saved) throw new Error(`${name} fell from ${saved} to ${read}`);
+  };
+  for (const key of ['commits', 'pullRequests']) {
+    requireNotLower(`Non-work ${key}`, all[key] - work[key], stats.all[key] - stats.work[key]);
+  }
+  if (!workAccess) return;
+  for (const key of TOTAL_KEYS) requireNotLower(`Work ${key}`, work[key], stats.work[key]);
+  const sum = days => days.reduce((total, n) => total + n, 0);
+  if (sum(readDays) < sum(savedDays) * (1 - MAX_DAYS_DROP)) {
+    throw new Error(`Saved days fell from ${sum(savedDays)} to ${sum(readDays)} contributions`);
+  }
+}
+
 function merge(stats, file) {
   checkTotals(file?.totals);
   const from = `${stats.all.since}-01-01`;
   const counts = readDays(file, from, stats.snapshot);
   const savedStart = (parseUtcDate(stats.calendar.from) - parseUtcDate(from)) / DAY_MS;
-  stats.calendar.counts.forEach((saved, i) => {
-    counts[savedStart + i] = Math.max(saved, counts[savedStart + i]);
+  const saved = stats.calendar.counts;
+  checkNotLower(stats, file, saved, counts.slice(savedStart, savedStart + saved.length));
+  saved.forEach((count, i) => {
+    counts[savedStart + i] = Math.max(count, counts[savedStart + i]);
   });
 
   const { all, work } = file.totals;
@@ -103,11 +123,15 @@ function format(stats) {
 }
 
 try {
-  const file = readCounts(process.argv[2]);
-  const stats = merge(JSON.parse(readFileSync(STATS_URL, 'utf8')), file);
-  // Draw first: if the README or an image cannot be built, stats.json stays as it was.
-  generateAll(undefined, stats);
-  writeFileSync(STATS_URL, format(stats));
+  const [countsPath, dataDir] = process.argv.slice(2);
+  if (!dataDir) {
+    throw new Error('Usage: node scripts/update-stats.mjs <counts.json> <data folder>');
+  }
+  const statsPath = resolve(dataDir, 'stats.json');
+  const stats = merge(JSON.parse(readFileSync(statsPath, 'utf8')), readCounts(countsPath));
+  // Draw first: if an image cannot be built, stats.json stays as it was.
+  generateAll(dataDir, stats);
+  writeFileSync(statsPath, format(stats));
 } catch (error) {
   console.error(`stats.json not updated. ${error.message}`);
   process.exitCode = 1;
